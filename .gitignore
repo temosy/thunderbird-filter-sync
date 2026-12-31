@@ -1,0 +1,9 @@
+config.json
+code
+*.log
+*.pem
+*.key
+*.dat
+*.xpi
+__pycache__/
+.DS_Store
