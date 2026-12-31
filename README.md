@@ -1,6 +1,6 @@
 # Thunderbird 振り分け同期
 
-[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.8.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
+[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.9.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
 
 すべての端末に同じアドオンをインストールし、設定で「親機」「子機」「停止」を選びます。親機は LAN 内で 1 台だけにしてください。インストール後の同期間隔は約 1 分です。Python、Node.js、Thunderbird MCP、OS の常駐サービスは不要です。
 
@@ -68,10 +68,20 @@
 2. 新版は Thunderbird の更新確認時に取得されます。すぐ確認する場合は歯車の「今すぐ更新を確認」を使います。再起動や権限確認を求められた場合は画面に従ってください。
 3. 親機が停止していても各端末が HTTPS で更新情報を直接取得します。LAN 内のルール同期とは独立しています。更新にはインターネット接続が必要です。
 
+## ライセンスと配布ファイルの確認
+
+[MIT License](LICENSE) で公開しています。改変・再配布の際は著作権表示とライセンス全文を残してください。[セキュリティ上の注意と報告方法](SECURITY.md) もご確認ください。
+
+v2.9.0 以降の正式版は GitHub の変更不可リリースを利用します。配布ファイルを手動で検証するには、対応する GitHub CLI で実際のタグとファイルを指定します。
+
+```sh
+gh release verify-asset v2.9.0 TBFilterSync.xpi -R temosy/thunderbird-filter-sync
+```
+
 ## リリース担当者向け
 
-- `addon/manifest.json` の version を新しい X.Y.Z に変更し、main に取り込んでから対応するコミットに vX.Y.Z タグの正式 Release を公開します。XPI を添付する場合は先に `python3 build.py` で作った TBFilterSync.xpi を使用してください。添付がない場合は Actions でビルドします。
-- 非公開の開発リポジトリで GitHub Actions の「Distribute Thunderbird update」が実行され、配布専用リポジトリにタグ別の XPI と [updates.json](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/updates.json) を送ります。XPI は公開され、その中のコードも閲覧可能です。利用者の設定やコードをパッケージに含めないでください。
+- `addon/manifest.json` の version を新しい X.Y.Z に変更し、main に取り込んでから対応するコミットに vX.Y.Z タグの正式 Release を公開します。公開前に `node tests/rollout.mjs` と `python3 build.py` を実行し、TBFilterSync.xpi を必ずリリースに添付してください。配布前に GitHub のリリース証明、タグのソースとの一致、バージョンを確認します。
+- [開発リポジトリ](https://github.com/temosy/thunderbird-filter-sync)で GitHub Actions の「Distribute Thunderbird update」が実行され、配布専用リポジトリにタグ別の XPI と [updates.json](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/updates.json) を送ります。XPI は公開され、その中のコードも閲覧可能です。利用者の設定やコードをパッケージに含めないでください。
 - 下書き、プレリリース、タグの push のみでは配布されません。別のワークフローが GITHUB_TOKEN で作ったリリースではイベントが発生しないため、必要なら Actions の Run workflow で正式版のタグを指定します。失敗時も同様に再実行できます。
 - 配布には配布先専用の書き込み用デプロイキーを使用します。秘密鍵は開発側の Actions Secret `UPDATE_DEPLOY_KEY` にのみ保存します。アドオン本体に GitHub の認証情報は不要です。配布先への書き込みは更新コードの配布権限になるため、管理者を限定してください。
 - Actions の成功と公開先のバージョン、SHA-256 を確認します。CDN への反映には時間がかかる場合があります。すでに配布したバージョンの差し替えや巻き戻しはできません。修正は新しいバージョンでリリースしてください。
@@ -113,7 +123,7 @@
 ### 親機
 
 1. Thunderbird の「メッセージフィルター」で同じ IMAP アカウント内のフォルダーへ移動する通常のルールを作成して保存します。
-2. 「親機」を選び、配信元アカウントとこの端末の LAN アドレスを指定します。初期値は `192.168.1.10` です。固定のプライベート IPv4 を推奨します。
+2. 「親機」を選び、配信元アカウントとこの端末の LAN アドレスを指定します。新規インストール時は空欄です。固定のプライベート IPv4 を推奨します。
 3. 初回はコードを空欄にして「親機として配信」を押します。移行時は以前のコードを指定します。設定済みのコードは空欄にしても再利用されます。
 4. 「配信中」と件数を確認します。「表示」を押して 32 文字のコードを確認し、子機に入力してください。コードは GitHub やチャットに貼り付けないでください。
 
@@ -127,7 +137,7 @@
 ### 子機
 
 1. 親機と同じ IMAP アカウントを開きます。移動先が表示されなければアカウントを右クリックし「購読」で選びます。
-2. 「子機」を選び、親機の LAN アドレスとコードを入力して「子機として同期」を押します。初期値以外の IP ではその接続先へのアクセスを求められる場合があります。
+2. 「子機」を選び、親機の LAN アドレスとコードを入力して「子機として同期」を押します。入力した IP によってはその接続先へのアクセスを求められる場合があります。
 3. 「同期済み」と件数を確認します。「今すぐ同期」でも取得できます。フィルター一覧を開いていた場合は一覧だけ開き直してください。
 
 ### 親機を別の端末に移す

@@ -5,10 +5,10 @@ import zipfile
 
 root = Path(__file__).resolve().parent
 files = ('api.js', 'schema.json', 'publisher.js', 'publisher-schema.json',
-         'background.js', 'manifest.json', 'options.html', 'options.js')
+         'background.js', 'manifest.json', 'options.html', 'options.js', 'LICENSE')
 with zipfile.ZipFile(root / 'TBFilterSync.xpi', 'w') as out:
     for name in files:
-        text = (root / 'addon' / name).read_text(encoding='utf-8')
+        text = (root / name if name == 'LICENSE' else root / 'addon' / name).read_text(encoding='utf-8')
         if name.endswith('.json'):
             json.loads(text)
         info = zipfile.ZipInfo(name)

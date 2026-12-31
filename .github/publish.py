@@ -26,10 +26,10 @@ def stage(tag, asset, dest):
     with zipfile.ZipFile(asset) as xpi:
         names = sorted(xpi.namelist())
         if names != sorted(['api.js', 'schema.json', 'publisher.js', 'publisher-schema.json',
-                            'background.js', 'manifest.json', 'options.html', 'options.js']):
+                            'background.js', 'manifest.json', 'options.html', 'options.js', 'LICENSE']):
             raise ValueError('Unexpected XPI contents')
         for name in names:
-            if xpi.read(name) != (Path('addon') / name).read_bytes():
+            if xpi.read(name) != (Path(name) if name == 'LICENSE' else Path('addon') / name).read_bytes():
                 raise ValueError('Asset differs from tagged source: '+name)
         manifest = json.loads(xpi.read('manifest.json'))
     gecko = manifest['browser_specific_settings']['gecko']

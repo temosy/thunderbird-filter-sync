@@ -10,12 +10,17 @@ on:
         type: string
 permissions:
   contents: read
+  attestations: read
 concurrency:
   group: thunderbird-update-feed
   cancel-in-progress: false
 jobs:
   distribute:
-    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    if: >-
+      github.repository == 'temosy/thunderbird-filter-sync' &&
+      github.actor == github.repository_owner &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -29,20 +34,28 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/release.json"
           jq -e '(.draft == false) and (.prerelease == false)' "$RUNNER_TEMP/release.json"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify the release package against the tagged files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if jq -e '.assets[] | select(.name == "TBFilterSync.xpi")' "$RUNNER_TEMP/release.json" >/dev/null; then
-            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p TBFilterSync.xpi
-          else
-            python3 build.py
-          fi
+          git merge-base --is-ancestor HEAD origin/main
+          jq -e '.immutable == true and any(.assets[]; .name == "TBFilterSync.xpi")' "$RUNNER_TEMP/release.json" >/dev/null
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p TBFilterSync.xpi
+          for delay in 0 5 15 30 60; do
+            sleep "$delay"
+            if gh release verify-asset "$TAG" TBFilterSync.xpi -R "$GITHUB_REPOSITORY"; then
+              verified=yes
+              break
+            fi
+          done
+          test "${verified:-}" = yes
+          node tests/rollout.mjs
           git clone https://github.com/temosy/thunderbird-filter-sync-updates.git "$RUNNER_TEMP/dist"
           python3 .github/publish.py "$TAG" TBFilterSync.xpi "$RUNNER_TEMP/dist"
       - name: Publish only versioned XPI and updates.json
