@@ -7,7 +7,7 @@ import shutil
 import sys
 import zipfile
 
-BASE = 'https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/'
+BASE = 'https://raw.githubusercontent.com/temosy/thunderbird-filter-sync/updates/'
 ID = 'tbfilter-lan@local.invalid'
 NAME = 'TBFilterSync.xpi'
 

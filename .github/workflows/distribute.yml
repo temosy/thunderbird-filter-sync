@@ -9,7 +9,7 @@ on:
         required: true
         type: string
 permissions:
-  contents: read
+  contents: write
   attestations: read
 concurrency:
   group: thunderbird-update-feed
@@ -56,17 +56,32 @@ jobs:
           done
           test "${verified:-}" = yes
           node tests/rollout.mjs
-          git clone https://github.com/temosy/thunderbird-filter-sync-updates.git "$RUNNER_TEMP/dist"
+          git clone --single-branch --branch updates "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/dist"
           python3 .github/publish.py "$TAG" TBFilterSync.xpi "$RUNNER_TEMP/dist"
-      - name: Publish only versioned XPI and updates.json
+      - name: Publish verified files to the updates branch
         env:
-          DEPLOY_KEY: ${{ secrets.UPDATE_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/dist"
           git add -- updates.json "$TAG/TBFilterSync.xpi"
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish $TAG"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/updates
+      - name: Publish the final compatibility release for existing clients
+        if: env.TAG == 'v2.10.0'
+        env:
+          DEPLOY_KEY: ${{ secrets.UPDATE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          git clone https://github.com/temosy/thunderbird-filter-sync-updates.git "$RUNNER_TEMP/legacy"
+          cd "$RUNNER_TEMP/legacy"
+          cp -R "$RUNNER_TEMP/dist/$TAG" .
+          sed 's|thunderbird-filter-sync/updates/|thunderbird-filter-sync-updates/main/|g' "$RUNNER_TEMP/dist/updates.json" > updates.json
+          echo 'この配布先は旧版の移行専用です。最新の [振り分け同期](https://github.com/temosy/thunderbird-filter-sync) をご利用ください。' > README.md
+          git add -- updates.json "$TAG/TBFilterSync.xpi" README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Final compatibility update $TAG"
           umask 077
           trap 'rm -f "$RUNNER_TEMP/deploy"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy"

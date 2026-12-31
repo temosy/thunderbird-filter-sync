@@ -162,7 +162,7 @@ async function checkOwnUpdate(){
   const {AddonManager:am}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
   const addon=await am.getAddonByID('tbfilter-lan@local.invalid');
   if(!addon?.isActive||!am.updateEnabled||!am.shouldAutoUpdate(addon))return 'disabled';
-  const base='https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/';
+  const base='https://raw.githubusercontent.com/temosy/thunderbird-filter-sync/updates/';
   return new Promise(resolve=>{
     let available=false,done=false;
     const timer=Cc['@mozilla.org/timer;1'].createInstance(Ci.nsITimer);

@@ -1,6 +1,6 @@
 # Thunderbird 振り分け同期
 
-[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.9.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
+[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync/updates/v2.10.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
 
 すべての端末に同じアドオンをインストールし、設定で「親機」「子機」「停止」を選びます。親機は LAN 内で 1 台だけにしてください。インストール後の同期間隔は約 1 分です。Python、Node.js、Thunderbird MCP、OS の常駐サービスは不要です。
 
@@ -75,18 +75,20 @@
 v2.9.0 以降の正式版は GitHub の変更不可リリースを利用します。配布ファイルを手動で検証するには、対応する GitHub CLI で実際のタグとファイルを指定します。
 
 ```sh
-gh release verify-asset v2.9.0 TBFilterSync.xpi -R temosy/thunderbird-filter-sync
+gh release verify-asset v2.10.0 TBFilterSync.xpi -R temosy/thunderbird-filter-sync
 ```
 
 ## リリース担当者向け
 
 - `addon/manifest.json` の version を新しい X.Y.Z に変更し、main に取り込んでから対応するコミットに vX.Y.Z タグの正式 Release を公開します。公開前に `node tests/rollout.mjs` と `python3 build.py` を実行し、TBFilterSync.xpi を必ずリリースに添付してください。配布前に GitHub のリリース証明、タグのソースとの一致、バージョンを確認します。
-- [開発リポジトリ](https://github.com/temosy/thunderbird-filter-sync)で GitHub Actions の「Distribute Thunderbird update」が実行され、配布専用リポジトリにタグ別の XPI と [updates.json](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/updates.json) を送ります。XPI は公開され、その中のコードも閲覧可能です。利用者の設定やコードをパッケージに含めないでください。
+- [開発リポジトリ](https://github.com/temosy/thunderbird-filter-sync)で GitHub Actions の「Distribute Thunderbird update」が実行され、同じリポジトリの [updates ブランチ](https://github.com/temosy/thunderbird-filter-sync/tree/updates) にタグ別の XPI と [updates.json](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync/updates/updates.json) を送ります。XPI は公開され、その中のコードも閲覧可能です。利用者の設定やコードをパッケージに含めないでください。
 - 下書き、プレリリース、タグの push のみでは配布されません。別のワークフローが GITHUB_TOKEN で作ったリリースではイベントが発生しないため、必要なら Actions の Run workflow で正式版のタグを指定します。失敗時も同様に再実行できます。
-- 配布には配布先専用の書き込み用デプロイキーを使用します。秘密鍵は開発側の Actions Secret `UPDATE_DEPLOY_KEY` にのみ保存します。アドオン本体に GitHub の認証情報は不要です。配布先への書き込みは更新コードの配布権限になるため、管理者を限定してください。
+- 配布には GitHub Actions のジョブ専用 GITHUB_TOKEN を使用します。updates ブランチへの書き込みは全端末に影響するため、リポジトリの書き込み権限は管理者だけに限定してください。
 - Actions の成功と公開先のバージョン、SHA-256 を確認します。CDN への反映には時間がかかる場合があります。すでに配布したバージョンの差し替えや巻き戻しはできません。修正は新しいバージョンでリリースしてください。
 
 ## 旧版から更新する場合
+
+v2.2.0〜v2.9.0 は旧配布先から移行版 v2.10.0 を取得し、以降はこのリポジトリの updates ブランチを参照します。旧配布先は移行のため読み取り専用で保持します。最新版に直接移行するには、最新版の XPI を上書きインストールしてください。
 
 - **統合版 v2.0.0**　削除せず上書き更新すると、親機・子機の役割、アカウント、IP、コードを引き継ぎます。子機の再ペアリングは不要です。
 - **子機 v1.1.0**　削除せずに同じプロファイルに上書きインストールします。拡張 ID が同じなので、保存済みのコードと同期対象を引き継ぎ、子機として再開します。既存の接続先を変更している場合は設定を確認してください。
@@ -96,7 +98,7 @@ gh release verify-asset v2.9.0 TBFilterSync.xpi -R temosy/thunderbird-filter-syn
 
 ## インストール手順
 
-[公開配布先](https://github.com/temosy/thunderbird-filter-sync-updates) の最新バージョンのフォルダーから TBFilterSync.xpi をダウンロードします。GitHub のログインは不要です。展開は不要です。Thunderbird 内部のフィルターと LAN 通信に実験的 API を使うため、フルアクセスを要求します。信頼できる配布元のファイルだけ使用してください。
+[最新リリース](https://github.com/temosy/thunderbird-filter-sync/releases/latest) の Assets から TBFilterSync.xpi をダウンロードします。GitHub のログインは不要です。展開は不要です。Thunderbird 内部のフィルターと LAN 通信に実験的 API を使うため、フルアクセスを要求します。信頼できる配布元のファイルだけ使用してください。
 
 ### Windows
 
