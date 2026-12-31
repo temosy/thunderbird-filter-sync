@@ -1,7 +1,7 @@
 name: Distribute Thunderbird update
 on:
   release:
-    types: [published, released]
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
