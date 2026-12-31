@@ -1,8 +1,30 @@
 const el=id=>document.getElementById(id), form=document.querySelector('form');
 const role=()=>form.elements.role.value;
 const roles={parent:'親機',child:'子機',off:'停止'};
-let active='off';
+let active='off', savedCode='', hideTimer;
+function conceal(){
+  clearTimeout(hideTimer);
+  el('code').type='password';
+  el('show').textContent='表示';
+}
+function codeState(){
+  const parent=role()==='parent';
+  const changed=el('code').value.trim()!==savedCode;
+  el('renew').hidden=!parent;
+  el('undo').hidden=!changed;
+  el('warning').hidden=!(parent&&savedCode&&changed&&el('code').value.trim());
+}
+el('renew').onclick=()=>{
+  conceal();
+  el('code').value=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  codeState();
+  el('note').textContent='新しいコードは未保存です。「親機として配信」で確定します。';
+};
+el('undo').onclick=()=>{el('code').value=savedCode;render()};
+el('code').oninput=codeState;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)conceal()});
 function render(){
+  conceal();codeState();
   const parent=role()==='parent';
   el('fields').hidden=role()==='off';
   el('source').hidden=!parent;
@@ -18,17 +40,21 @@ async function refresh(fill=false){
   el('active').textContent='現在の設定　'+roles[active]+(checked?'　'+new Date(checked).toLocaleString('ja-JP'):'');
   el('status').textContent=status||'役割を選んでください。';
   if(!fill)return;
-  const previous=settings?.code?null:await browser.publisher.legacy();
-  const cfg=settings?.code?settings:previous;
+  const cfg=settings;
+  savedCode=cfg?.code||'';
+  el('code').value=savedCode;
   form.elements.role.value=active;
-  if(cfg){
+  if(cfg?.host){
     el('host').value=cfg.host;
-    el('code').value=cfg.code;
     if(cfg.account)el('account').value=cfg.account;
   }
   render();
 }
 async function send(save){
+  if(save&&role()==='parent'&&savedCode&&el('code').value.trim()&&el('code').value.trim()!==savedCode){
+    if(!confirm('ペアリングコードを変更しますか？ すべての子機で新しいコードの入力が必要になります。'))return;
+  }
+  conceal();
   el('save').disabled=el('now').disabled=true;
   try{
     const host=el('host').value.trim();
@@ -49,8 +75,12 @@ form.onsubmit=e=>{e.preventDefault();send(true)};
 el('now').onclick=()=>send(false);
 el('show').onclick=()=>{
   const show=el('code').type==='password';
-  el('code').type=show?'text':'password';
-  el('show').textContent=show?'隠す':'表示';
+  conceal();
+  if(show){
+    el('code').type='text';
+    el('show').textContent='隠す';
+    hideTimer=setTimeout(conceal,30000);
+  }
 };
 browser.storage.onChanged.addListener(()=>refresh());
 (async()=>{

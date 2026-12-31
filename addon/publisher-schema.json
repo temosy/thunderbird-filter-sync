@@ -26,12 +26,6 @@
         "parameters": []
       },
       {
-        "name": "legacy",
-        "type": "function",
-        "async": true,
-        "parameters": []
-      },
-      {
         "name": "previousActive",
         "type": "function",
         "parameters": [],

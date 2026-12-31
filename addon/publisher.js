@@ -123,18 +123,6 @@ this.publisher=class extends ExtensionCommon.ExtensionAPI{
         return Boolean(previous?.isActive);
       },
       accounts:async()=>servers().map(s=>({key:s.key,name:s.prettyName,uri:s.rootFolder.URI})),
-      legacy:async()=>{
-        // Migration is limited to this user's previous per-machine publisher directory.
-        try{
-          const dir=Services.dirsvc.get('Home',Ci.nsIFile);
-          for(const name of ['Library','Application Support','TBFilterSync'])dir.append(name);
-          const read=name=>{const f=dir.clone();f.append(name);return IOUtils.readUTF8(f.path)};
-          const cfg=JSON.parse(await read('config.json'));
-          const server=servers().find(s=>rulesFile(s)===cfg.source);
-          if(server&&validIP(cfg.host))return {account:server.key,uri:server.rootFolder.URI,host:cfg.host,code:(await read('code')).trim()};
-        }catch{}
-        return null;
-      },
       stop:async()=>this.onShutdown(),
       start:async config=>{
         try{

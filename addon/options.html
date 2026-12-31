@@ -33,6 +33,9 @@ p,aside{font-size:14px}aside{margin:14px 0;color:var(--teal)}.row{display:flex;g
 <h2><label for="code">ペアリングコード</label></h2>
 <div class="row"><input id="code" type="password" autocomplete="off" maxlength="32" spellcheck="false"><button id="show" type="button">表示</button></div>
 <p id="hint"></p>
+<button type="button" id="renew" hidden>新しいコードを生成</button>
+<button type="button" id="undo" hidden>変更を取り消す</button>
+<p id="warning" role="alert" hidden>保存すると現在のコードは使えなくなります。すべての子機に新しいコードを入力してください。</p>
 </div>
 <aside id="note" role="status"></aside>
 <button id="save" type="submit">設定を保存</button>
