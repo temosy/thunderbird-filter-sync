@@ -1,6 +1,6 @@
 # Thunderbird 振り分け同期
 
-[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.7.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
+[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.8.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
 
 すべての端末に同じアドオンをインストールし、設定で「親機」「子機」「停止」を選びます。親機は LAN 内で 1 台だけにしてください。インストール後の同期間隔は約 1 分です。Python、Node.js、Thunderbird MCP、OS の常駐サービスは不要です。
 
@@ -26,6 +26,12 @@
 - 両方を v2.3.0 以降に更新してください。旧版でもルール同期は続きますが、結果の報告には対応しません。過去の同期日時は復元しません。子機で「今すぐ同期」を押すと、次の定期同期を待たずに確認できます。
 - 子機はルール取得後に、識別番号、表示名、バージョン、同期の成否、更新機能の対応状況と更新結果を暗号化して親機に報告します。親機はアドオンのローカル保存領域に最大 256 件の最新状態を保存します。GitHub には送りません。
 - ネットワーク切断、認証失敗、スリープ、Thunderbird 終了中は報告できません。「報告なし」だけでは原因は特定できません。詳細は子機の設定画面で確認してください。
+
+## 更新に失敗した子機だけ一括で再試行する（親機 v2.8.0 以降）
+
+親機の設定 →「子機一覧」→「失敗した子機だけ再試行」で台数を確認して確定します。「アドオン更新」が「確認または更新に失敗」で、前回の指示から 1 分以上経過した子機が対象です。対象がなければボタンは無効です。
+
+更新済み、処理中、自動更新無効、キャンセル、更新なし、期限切れ、振り分けルールの同期だけが失敗した子機は除外します。確認中に状態や指示が変わった子機もスキップします。予約は 24 時間有効で、次の通信時に子機が正式版を確認します。
 
 ## 子機の更新通知（親機 v2.7.0 以降）
 

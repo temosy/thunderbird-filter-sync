@@ -33,6 +33,8 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 #requestStatus{display:block;font-size:14px;margin-top:8px;color:var(--teal)}
 #rows td:last-child{min-width:120px;max-width:165px}
 .deviceHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#retryFailed{font-size:14px;padding:8px 12px}
+.deviceActions{display:flex;flex-wrap:wrap;gap:8px}
 #updateAll{font-size:14px;background:#11665c;color:white;padding:8px 12px}
 #updateIssues{border-inline-start:4px solid #d97706;background:#f59e0b18;padding:10px 14px;margin:12px 0;font-size:14px;overflow-wrap:anywhere}
 #updateIssues ul{padding-inline-start:20px;margin:5px 0}
@@ -42,7 +44,11 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 <div id="devices" hidden>
 <div class="deviceHeader">
 <h2>子機一覧　<small id="count"></small></h2>
+<div class="deviceActions">
+<button type="button" id="retryFailed" disabled>失敗した子機だけ再試行</button>
 <button type="button" id="updateAll" disabled>すべての子機に更新を指示</button>
+</div>
+<small id="retryWait" hidden>前回の指示から1分未満の子機は、1分経過後に再試行できます。</small>
 </div>
 <div id="updateIssues" role="status" hidden><strong id="issueCount"></strong><ul id="issueList"></ul></div>
 <p id="empty">まだ子機からの報告がありません。v2.3.0 以降の子機で「今すぐ同期」を押すと、ここに表示されます。</p>

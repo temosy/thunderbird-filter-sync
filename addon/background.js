@@ -109,7 +109,7 @@ function followParent(row,previous,rollout,settings){
   row.job={token:newCode(),created:Date.now(),from:row.version,state:'queued',
     auto:installedVersion,attempt:retry?2:1,notified:retry?job.notified:null};
 }
-function requestUpdate(id,account){
+function requestUpdate(id,account,failedJobs){
   reports=reports.catch(()=>{}).then(async()=>{
     const {devices=[],settings}=await store.get(['devices','settings']);
     if(settings?.role!=='parent'||settings.account!==account)
@@ -122,6 +122,8 @@ function requestUpdate(id,account){
     for(const row of devices){
       if(row.account!==account||!targets.has(row.id)||!row.capable)continue;
       const prev=row.job;
+      // Only retry the exact failure that was visible at confirmation time.
+      if(failedJobs&&(prev?.state!=='failed'||failedJobs[row.id]!==prev.token))continue;
       if(prev){
         const age=now-prev.created;
         const busy=['queued','sent','checking','pending'].includes(prev.state);
@@ -134,6 +136,8 @@ function requestUpdate(id,account){
       count++;
     }
     if(count)await store.set({devices});
+    if(failedJobs)return '再試行の対象 '+count+' 台、スキップ '+(targets.size-count)+' 台。'+
+      (count?'次の通信時に更新を確認します。':'状態が変わったため予約しませんでした。');
     if(batch)return '更新予約 '+count+' 台、スキップ '+(targets.size-count)+' 台。非対応・指示中・直近の指示などは除外しました。';
     if(!count)return 'この子機は更新指示に対応していません。';
     return '更新を予約しました。次の通信時に子機が確認します。';
@@ -291,7 +295,7 @@ function schedule(message){
 browser.runtime.onMessage.addListener((m,sender)=>{
   if(m.requestUpdate){
     if(sender.url!==browser.runtime.getURL('options.html'))return;
-    return requestUpdate(m.requestUpdate,m.account);
+    return requestUpdate(m.requestUpdate,m.account,m.failedJobs);
   }
   return m.identity?identity():schedule(m);
 });

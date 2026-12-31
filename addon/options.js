@@ -38,6 +38,18 @@ function displayDevices(devices,account){
   el('count').textContent=rows.length+' 台';
   el('empty').hidden=rows.length>0;
   el('grid').hidden=el('legend').hidden=!rows.length;
+  const retry=el('retryFailed');
+  const failures=rows.filter(d=>d.capable&&d.job?.state==='failed');
+  const now=Date.now();
+  const ready=failures.filter(d=>now-d.job.created>=60000);
+  el('retryWait').hidden=ready.length===failures.length;
+  retry.disabled=!ready.length;
+  retry.textContent='失敗した子機だけ再試行（'+ready.length+' 台）';
+  retry.onclick=async()=>{
+    if(!ready.length||!confirm('アドオンの更新に失敗した '+ready.length+' 台だけに再試行を指示しますか？ 次の通信時に正式版を確認し、新版があればインストールします。'))return;
+    const snapshot=Object.fromEntries(ready.map(d=>[d.id,d.job.token]));
+    await sendUpdate(retry,Object.keys(snapshot),'',snapshot);
+  };
   const all=el('updateAll');
   const capable=rows.filter(d=>d.capable).length;
   all.disabled=!capable;
@@ -45,10 +57,10 @@ function displayDevices(devices,account){
     if(!capable||!confirm('一覧の '+rows.length+' 台のうち、対応する '+capable+' 台に「振り分け同期」の更新を指示しますか？ 次の通信時に正式版を確認し、新版があればインストールします。指示中・直近の予約は除外します。オフラインの子機も24時間以内に通信すれば対象になります。'))return;
     await sendUpdate(all,rows.map(d=>d.id));
   };
-  async function sendUpdate(button,requestUpdate,prefix=''){
+  async function sendUpdate(button,requestUpdate,prefix='',failedJobs=null){
     button.disabled=true;
     try{
-      const result=await browser.runtime.sendMessage({requestUpdate,account});
+      const result=await browser.runtime.sendMessage({requestUpdate,account,failedJobs});
       el('requestStatus').textContent=prefix+(result||'指示を保存できませんでした。');
     }catch{el('requestStatus').textContent='指示に失敗しました。設定を開き直してください。'}
     finally{await refresh()}
