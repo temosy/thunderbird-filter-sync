@@ -1,8 +1,8 @@
 'use strict';
-const {MailServices}=ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
+const {MailServices:PublisherMail}=ChromeUtils.importESModule('resource:///modules/MailServices.sys.mjs');
 const {NetUtil}=ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
 const port=49638;
-const servers=()=>Array.from(MailServices.accounts.allServers).filter(s=>s.type==='imap');
+const servers=()=>Array.from(PublisherMail.accounts.allServers).filter(s=>s.type==='imap');
 function rulesFile(server){
   const file=server.localPath.clone();
   file.append('msgFilterRules.dat');
@@ -117,6 +117,11 @@ this.publisher=class extends ExtensionCommon.ExtensionAPI{
   onShutdown(){this.listener?.close();this.listener=null}
   getAPI(){
     return {publisher:{
+      previousActive:async()=>{
+        const {AddonManager}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+        const previous=await AddonManager.getAddonByID('tbfilter-publisher@local.invalid');
+        return Boolean(previous?.isActive);
+      },
       accounts:async()=>servers().map(s=>({key:s.key,name:s.prettyName,uri:s.rootFolder.URI})),
       legacy:async()=>{
         // Migration is limited to this user's previous per-machine publisher directory.

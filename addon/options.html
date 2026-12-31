@@ -1,16 +1,41 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><title>振り分け同期</title>
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>振り分け同期</title>
 <style>
-:root{color-scheme:light dark;font:16px system-ui}body{max-width:560px;margin:10vh auto;padding:24px;line-height:1.7}
-h1{font-size:26px}small{color:light-dark(#226557,#8de3ce);letter-spacing:.08em}
-input,button{font:inherit;border-radius:6px;padding:10px;border:1px solid #8888}
-input{display:block;width:100%;box-sizing:border-box;margin:8px 0 16px;font-family:monospace}
-button{background:#11665c;color:white;cursor:pointer;padding:9px 22px}button:disabled{opacity:.5}
-output{display:block;background:#7892;padding:16px;margin:24px 0;border-radius:8px}p{font-size:14px}
+:root{color-scheme:light dark;font:16px system-ui;--teal:light-dark(#11665c,#77e0cd)}
+body{max-width:590px;margin:5vh auto;padding:24px;line-height:1.6}
+h1{font-size:27px;margin:0 0 18px}h2{font-size:16px;margin:22px 0 8px}
+section{background:#7892;border-radius:12px;padding:14px 18px}small{color:var(--teal)}
+fieldset{display:flex;gap:10px;border:none;padding:0;margin:0}
+fieldset label{border:1px solid #8998;flex:1;padding:12px;border-radius:9px;cursor:pointer}
+fieldset label:has(:checked){outline:2px solid var(--teal);background:#12887210}
+input[type=radio]{accent-color:#11665c}span{display:block;font-size:13px;margin-top:3px}
+input,button,select{font:inherit;border:1px solid #8899;border-radius:7px;padding:9px}
+input:not([type=radio]),select{display:block;box-sizing:border-box;width:100%;margin-top:5px}
+input:not([type=radio]){font:15px monospace}button{cursor:pointer;padding:10px 16px}
+button[type=submit]{background:#11665c;color:white}button:disabled{opacity:.5}
+p,aside{font-size:14px}aside{margin:14px 0;color:var(--teal)}.row{display:flex;gap:8px;align-items:baseline}
+.row input{min-width:0;flex:1}label{font-weight:600;display:block}label span{font-weight:400}
+[hidden]{display:none!important}output{overflow-wrap:anywhere}
 </style>
-<small>THUNDERBIRD　/　LAN</small><h1>振り分け同期</h1>
-<p>親機 192.168.1.10 から約1分ごとに、同じアカウント内の移動ルールを取得します。</p>
-<output id="status" aria-live="polite"></output>
-<form><label>ペアリングコード<input type="password" autocomplete="off" maxlength="32" id="code" spellcheck="false"></label>
-<button>接続して同期</button></form>
-<p>接続後は空欄のまま再同期できます。ルールは親機で編集してください。子機の独自ルールは残ります。</p>
+<h1>振り分け同期</h1>
+<section aria-live="polite"><small id="active"></small><br><output id="status">確認中…</output></section>
+<form>
+<h2>この端末の役割</h2>
+<fieldset aria-label="役割">
+<label><input type="radio" name="role" value="parent"> 親機<span>ルールを配信</span></label>
+<label><input type="radio" name="role" value="child"> 子機<span>約1分ごとに受信</span></label>
+<label><input type="radio" name="role" value="off" checked> 停止<span>ルールは保持</span></label>
+</fieldset>
+<div id="fields" hidden>
+<div id="source"><h2><label for="account">配信元アカウント</label></h2><select id="account"></select></div>
+<h2><label for="host">親機の LAN アドレス</label></h2>
+<input id="host" value="192.168.1.10" spellcheck="false">
+<h2><label for="code">ペアリングコード</label></h2>
+<div class="row"><input id="code" type="password" autocomplete="off" maxlength="32" spellcheck="false"><button id="show" type="button">表示</button></div>
+<p id="hint"></p>
+</div>
+<aside id="note" role="status"></aside>
+<button id="save" type="submit">設定を保存</button>
+<button id="now" type="button" hidden>今すぐ同期</button>
+</form>
 <script src="options.js"></script></html>

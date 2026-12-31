@@ -1,15 +1,59 @@
-const out=document.querySelector('output'),field=document.querySelector('input'),btn=document.querySelector('button');
-async function refresh(){
- const {status,code}=await browser.storage.local.get(['status','code']);
- out.textContent=status||'初回設定が必要です。親機のコードを入力してください。';
- field.placeholder=code?'登録済み（変更するときだけ入力）':'32文字';
- btn.textContent=code?'今すぐ同期':'接続して同期';
+const el=id=>document.getElementById(id), form=document.querySelector('form');
+const role=()=>form.elements.role.value;
+const roles={parent:'親機',child:'子機',off:'停止'};
+let active='off';
+function render(){
+  const parent=role()==='parent';
+  el('fields').hidden=role()==='off';
+  el('source').hidden=!parent;
+  el('now').hidden=active!=='child'||role()!=='child';
+  el('code').placeholder=parent?'初回は空欄で自動生成':'親機の32文字のコード';
+  el('hint').textContent=parent?'親機は LAN 内に1台だけ設定してください。保存後に「表示」でコードを確認できます。':'親機と同じコードを入力してください。受信済みのルールは停止中も動作します。';
+  el('save').textContent={parent:'親機として配信',child:'子機として同期',off:'同期を停止'}[role()];
+  el('note').textContent=role()===active?'':'保存すると現在の役割を停止して切り替えます。';
 }
-document.querySelector('form').onsubmit=async e=>{
- e.preventDefault();btn.disabled=true;out.textContent='同期中…';
- try{out.textContent=await browser.runtime.sendMessage({code:field.value.trim()});field.value=''}
- catch(e){out.textContent=e.message}
- finally{btn.disabled=false}
+async function refresh(fill=false){
+  const {settings,status,checked}=await browser.storage.local.get(['settings','status','checked']);
+  active=settings?.role||'off';
+  el('active').textContent='現在の設定　'+roles[active]+(checked?'　'+new Date(checked).toLocaleString('ja-JP'):'');
+  el('status').textContent=status||'役割を選んでください。';
+  if(!fill)return;
+  const previous=settings?.code?null:await browser.publisher.legacy();
+  const cfg=settings?.code?settings:previous;
+  form.elements.role.value=active;
+  if(cfg){
+    el('host').value=cfg.host;
+    el('code').value=cfg.code;
+    if(cfg.account)el('account').value=cfg.account;
+  }
+  render();
+}
+async function send(save){
+  el('save').disabled=el('now').disabled=true;
+  try{
+    const host=el('host').value.trim();
+    if(save&&role()==='child'&&host!=='192.168.1.10'){
+      if(!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)||host.split('.').length!==4||
+        !host.split('.').every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&+n<256))throw Error('親機の LAN アドレスを確認してください。');
+      if(!await browser.permissions.request({origins:['http://'+host+'/*']}))throw Error('接続先が許可されませんでした。');
+    }
+    const msg=await browser.runtime.sendMessage(save?{save,role:role(),host,account:el('account').value,code:el('code').value.trim()}:{});
+    if(save&&!msg.startsWith('要確認'))await refresh(true);
+    else await refresh();
+    el('status').textContent=msg;
+  }catch(e){el('note').textContent=e.message}
+  finally{el('save').disabled=el('now').disabled=false}
+}
+form.onchange=e=>{if(e.target.name==='role')render()};
+form.onsubmit=e=>{e.preventDefault();send(true)};
+el('now').onclick=()=>send(false);
+el('show').onclick=()=>{
+  const show=el('code').type==='password';
+  el('code').type=show?'text':'password';
+  el('show').textContent=show?'隠す':'表示';
 };
-browser.storage.onChanged.addListener(refresh);
-refresh();
+browser.storage.onChanged.addListener(()=>refresh());
+(async()=>{
+  for(const s of await browser.publisher.accounts())el('account').add(new Option(s.name,s.key));
+  await refresh(true);
+})();

@@ -1,9 +1,59 @@
 {
- "manifest_version":2,"name":"振り分け同期 for Thunderbird","version":"1.1.0",
- "description":"LAN 内の親機から移動ルールを取得し、起動中に反映します。",
- "browser_specific_settings":{"gecko":{"id":"tbfilter-lan@local.invalid","strict_min_version":"128.0"}},
- "permissions":["storage","alarms","http://192.168.1.10/*"],
- "background":{"scripts":["background.js"]},
- "options_ui":{"page":"options.html","open_in_tab":true},
- "experiment_apis":{"lanFilters":{"schema":"schema.json","parent":{"scopes":["addon_parent"],"paths":[["lanFilters"]],"script":"api.js"}}}
+  "manifest_version": 2,
+  "name": "振り分け同期 for Thunderbird",
+  "version": "2.0.0",
+  "description": "設定で親機と子機を切り替え、LAN 内でメールの振り分けルールを同期します。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tbfilter-lan@local.invalid",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "http://192.168.1.10/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "experiment_apis": {
+    "lanFilters": {
+      "schema": "schema.json",
+      "parent": {
+        "scopes": [
+          "addon_parent"
+        ],
+        "paths": [
+          [
+            "lanFilters"
+          ]
+        ],
+        "script": "api.js"
+      }
+    },
+    "publisher": {
+      "schema": "publisher-schema.json",
+      "parent": {
+        "scopes": [
+          "addon_parent"
+        ],
+        "paths": [
+          [
+            "publisher"
+          ]
+        ],
+        "script": "publisher.js"
+      }
+    }
+  },
+  "optional_permissions": [
+    "http://*/*"
+  ]
 }
