@@ -30,6 +30,21 @@ function displayDevices(devices,account){
   el('count').textContent=rows.length+' 台';
   el('empty').hidden=rows.length>0;
   el('grid').hidden=el('legend').hidden=!rows.length;
+  const all=el('updateAll');
+  const capable=rows.filter(d=>d.capable).length;
+  all.disabled=!capable;
+  all.onclick=async()=>{
+    if(!capable||!confirm('一覧の '+rows.length+' 台のうち、対応する '+capable+' 台に「振り分け同期」の更新を指示しますか？ 次の通信時に正式版を確認し、新版があればインストールします。指示中・直近の予約は除外します。オフラインの子機も24時間以内に通信すれば対象になります。'))return;
+    await sendUpdate(all,rows.map(d=>d.id));
+  };
+  async function sendUpdate(button,requestUpdate,prefix=''){
+    button.disabled=true;
+    try{
+      const result=await browser.runtime.sendMessage({requestUpdate,account});
+      el('requestStatus').textContent=prefix+(result||'指示を保存できませんでした。');
+    }catch{el('requestStatus').textContent='指示に失敗しました。設定を開き直してください。'}
+    finally{await refresh()}
+  }
   const body=el('rows');
   body.replaceChildren();
   function cell(tr,text){
@@ -74,12 +89,7 @@ function displayDevices(devices,account){
     button.setAttribute('aria-label',d.name+' に更新を指示');
     button.onclick=async()=>{
       if(!confirm(d.name+'（ID '+d.id.slice(0,6)+'）で「振り分け同期」を更新しますか？ 次の通信時に正式版を確認し、新版があればインストールします。'))return;
-      button.disabled=true;
-      try{
-        const result=await browser.runtime.sendMessage({requestUpdate:d.id,account});
-        el('requestStatus').textContent=d.name+'　'+(result||'指示を保存できませんでした。');
-      }catch{el('requestStatus').textContent='指示に失敗しました。設定を開き直してください。'}
-      finally{await refresh()}
+      await sendUpdate(button,d.id,d.name+'　');
     };
     action.append(button);
     if(!d.job)continue;

@@ -77,13 +77,30 @@ function newer(v,base){
 function requestUpdate(id,account){
   reports=reports.catch(()=>{}).then(async()=>{
     const {devices=[],settings}=await store.get(['devices','settings']);
-    const row=devices.find(d=>d.id===id&&d.account===account);
-    if(settings?.role!=='parent'||settings.account!==account||!row?.capable)
-      return 'この子機は更新指示に対応していません。';
-    const now=Date.now(),prev=row.job;
-    if(prev&&now-prev.created<60000)return '再確認は1分後に行ってください。';
-    row.job={token:newCode(),created:now,from:row.version,state:'queued'};
-    await store.set({devices});
+    if(settings?.role!=='parent'||settings.account!==account)
+      return '親機の設定が変わりました。一覧を確認してください。';
+    // Only target the snapshot confirmed in options, rechecking live state under the report queue.
+    const batch=Array.isArray(id);
+    const targets=new Set(batch?id:[id]);
+    const now=Date.now();
+    let count=0;
+    for(const row of devices){
+      if(row.account!==account||!targets.has(row.id)||!row.capable)continue;
+      const prev=row.job;
+      if(prev){
+        const age=now-prev.created;
+        const busy=['queued','sent','checking','pending'].includes(prev.state);
+        if(age<60000||(batch&&busy&&age<requestTTL)){
+          if(!batch)return '再確認は1分後に行ってください。';
+          continue;
+        }
+      }
+      row.job={token:newCode(),created:now,from:row.version,state:'queued'};
+      count++;
+    }
+    if(count)await store.set({devices});
+    if(batch)return '更新予約 '+count+' 台、スキップ '+(targets.size-count)+' 台。非対応・指示中・直近の指示などは除外しました。';
+    if(!count)return 'この子機は更新指示に対応していません。';
     return '更新を予約しました。次の通信時に子機が確認します。';
   });
   return reports;
