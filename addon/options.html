@@ -2,7 +2,7 @@
 <html lang="ja"><meta charset="utf-8"><title>振り分け同期</title>
 <style>
 :root{color-scheme:light dark;font:16px system-ui;--teal:light-dark(#11665c,#77e0cd)}
-body{max-width:890px;margin:5vh auto;padding:24px;line-height:1.6}
+body{max-width:1120px;margin:5vh auto;padding:24px;line-height:1.6}
 h1{font-size:27px;margin:0 0 18px}h2{font-size:16px;margin:22px 0 8px}
 section{background:#7892;border-radius:12px;padding:14px 18px}small{color:var(--teal)}
 fieldset{display:flex;gap:10px;border:none;padding:0;margin:0}
@@ -19,6 +19,8 @@ p,aside{font-size:14px}aside{margin:14px 0;color:var(--teal)}.row{display:flex;g
 #devices{margin:20px 0 26px;border:1px solid #8996;border-radius:12px;padding:16px}
 #devices h2{margin:0}#devices p{font-size:13px;opacity:.8;margin-bottom:0}
 #empty{padding:16px 0 8px}
+#rows .accountState{min-width:210px;max-width:290px;overflow-wrap:anywhere}
+#rows .accountState span{opacity:1}
 #grid{overflow:auto;max-height:340px}
 table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}
 th,td{padding:11px 8px 11px 0;vertical-align:top;border-bottom:1px solid #8994}
@@ -58,9 +60,9 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 <div id="updateIssues" role="status" hidden><strong id="issueCount"></strong><ul id="issueList"></ul></div>
 <p id="empty">まだ子機からの報告がありません。v2.3.0 以降の子機で「今すぐ同期」を押すと、ここに表示されます。</p>
 <div id="grid" hidden><table aria-label="子機の同期状況">
-<thead><tr><th>子機名</th><th>バージョン</th><th>最終同期成功</th><th>直近の結果</th><th>最終報告</th><th>アドオン更新</th></tr></thead>
+<thead><tr><th>子機名</th><th>バージョン</th><th>最終同期成功</th><th>振り分け</th><th>アカウント設定</th><th>最終報告</th><th>アドオン更新</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
-<p id="legend" hidden>v2.4.0 以降の子機に更新を指示できます。次の通信時に正式版を確認します。<br>日時は親機の現地時間です。3分以上報告がない場合は「報告なし」と表示します。</p>
+<p id="legend" hidden>アカウント別の結果は v2.12.0 以降の子機が対象です。各設定の日時は最後に一致を確認した時刻です。<br>v2.4.0 以降の子機に更新を指示できます。次の通信時に正式版を確認します。<br>日時は親機の現地時間です。3分以上報告がない場合は「報告なし」と表示します。</p>
 <output id="requestStatus" role="status"></output>
 </div>
 <form>

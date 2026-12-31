@@ -47,7 +47,7 @@ async function responder(code,server,host,share,record){
   const pending=new Map();
   async function report(headers){
     const ticket=headers.get('x-tb-ticket')||'',sealed=headers.get('x-tb-result')||'';
-    const expires=pending.get(ticket);
+    const context=pending.get(ticket),expires=context?.expires;
     if(!expires||expires<Date.now()||!/^[0-9a-f]{58,2048}$/.test(sealed)||sealed.length%2)return null;
     const packet=bytes(sealed);
     let data;
@@ -65,7 +65,7 @@ async function responder(code,server,host,share,record){
     const update=result&&typeof result.token==='string'&&/^[0-9a-f]{32}$/.test(result.token)&&
       ['checking','current','disabled','failed','pending','denied'].includes(result.state)
       ?{token:result.token,state:result.state}:null;
-    const token=await record({id:data.id,name:data.name.trim(),version:data.version,ok:data.ok,
+    const token=await record({sync:readSyncReport(context,data),id:data.id,name:data.name.trim(),version:data.version,ok:data.ok,
       seen:Date.now(),account:server.key,capable:data.checkUpdates===true,update});
     if(!token||data.checkUpdates!==true)return '';
     const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -93,13 +93,18 @@ async function responder(code,server,host,share,record){
     // Only new clients opt in. Bind every acknowledgement to one server-issued ticket.
     if(headers.get('x-tb-report')==='1'){
       const now=Date.now();
-      for(const [id,expires] of pending)if(expires<now)pending.delete(id);
+      for(const [id,{expires}] of pending)if(expires<now)pending.delete(id);
       if(pending.size>=512)pending.delete(pending.keys().next().value);
       const ticket=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('');
-      pending.set(ticket,now+60000);
+      const context={expires:now+60000,keys:[],blocked:[],removed:0,rules:blocks!==null,enabled:false};
+      pending.set(ticket,context);
       payload={blocks,ticket};
       if(headers.get('x-tb-accounts')==='1'&&share?.selected?.length){
         const data=exportSelected(share);
+        context.enabled=true;
+        context.keys=data.items.map(item=>item.key);
+        context.blocked=data.blocked;
+        context.removed=data.removed.length;
         payload.accounts={items:data.items,removed:data.removed,failed:data.errors.length};
       }
     }
@@ -222,7 +227,8 @@ this.publisher=class extends ExtensionCommon.ExtensionAPI{
       }).api(),
       checkOwnUpdate,
       applyAccount:async data=>{
-        const {item,known,remove}=JSON.parse(data);
+        const {item,known,remove,verify}=JSON.parse(data);
+        if(verify)return verifyAccount(item,known)?'match':'different';
         if(remove){
           const a=Array.from(manager.accounts).find(a=>a.key===known.account);
           ensure(known.created&&a?.incomingServer?.type==='imap'&&a.incomingServer.key===known.server&&
@@ -348,18 +354,18 @@ function validateAccount(d){
   }
 }
 function exportSelected(share){
-  const items=[],removed=[],errors=[];
+  const items=[],removed=[],errors=[],blocked=[];
   for(const entry of share?.selected||[]){
     const server=servers().find(s=>s.key===entry.key);
     if(!server){
       if(share.deletion)removed.push(entry.key);
       continue;
     }
-    if(server.rootFolder.URI!==entry.uri){errors.push('配信対象を選び直してください。');continue}
+    if(server.rootFolder.URI!==entry.uri){blocked.push(entry.key);errors.push('配信対象を選び直してください。');continue}
     try{items.push(exportAccount(server,share))}
-    catch(e){errors.push(server.prettyName+'　'+e.message)}
+    catch(e){blocked.push(entry.key);errors.push(server.prettyName+'　'+e.message)}
   }
-  return {items,removed,errors};
+  return {items,removed,errors,blocked};
 }
 function findAccount(d){
   const matches=servers().filter(s=>hostOf(s)===d.imap.host&&userOf(s)===d.imap.user);
@@ -450,4 +456,30 @@ function syncOne(d,known){
     for(const revert of [...undo.reverse(),...created.reverse()])try{revert()}catch{}
     throw e;
   }
+}
+
+// Resolve compact results against the exact account order issued with this ticket.
+// A legacy report only has an aggregate result. Never infer per-account success from it.
+function readSyncReport(context,data){
+  if(!['ok','off','error'].includes(data.rules)||context.rules===(data.rules==='off'))return null;
+  const r=data.settingsReport;
+  if(!r||typeof r.states!=='string'||r.states.length!==context.keys.length||
+    !/^[SPED]*$/.test(r.states)||!Number.isInteger(r.deletions)||r.deletions<0||
+    r.deletions>context.removed||!Number.isInteger(r.removeErrors)||r.removeErrors<0||
+    r.removeErrors>r.deletions)return {rules:data.rules,invalid:true,accounts:[]};
+  const accounts=context.keys.map((key,i)=>({key,state:r.states[i]}));
+  for(const key of context.blocked)accounts.push({key,state:'B'});
+  return {rules:data.rules,enabled:context.enabled,accounts,deletions:r.deletions,removeErrors:r.removeErrors};
+}
+function verifyAccount(item,known){
+  const server=servers().find(s=>s.key===known.server);
+  if(!server||manager.findAccountForServer(server)?.key!==known.account)return false;
+  const actual=exportAccount(server,item);
+  // Only compare fields included by the parent. Local folders and optional settings
+  // outside the shared subset belong to the child.
+  function includesFields(actualValue,expected){
+    if(expected===null||typeof expected!=='object')return actualValue===expected;
+    return !!actualValue&&Object.keys(expected).every(k=>includesFields(actualValue[k],expected[k]));
+  }
+  return includesFields(actual,{...item,key:server.key});
 }

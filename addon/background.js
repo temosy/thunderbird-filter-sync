@@ -35,7 +35,7 @@ async function identity(){
   const platform={mac:'Mac',linux:'Linux',win:'Windows'}[os]||'端末';
   return {id,name:deviceName||platform+' · '+id.slice(0,6)};
 }
-async function acknowledge(settings,ticket,ok){
+async function acknowledge(settings,ticket,ok,rules,settingsReport){
   if(!/^[0-9a-f]{48}$/.test(ticket))throw Error('invalid ticket');
   const {id,name}=await identity();
   const version=browser.runtime.getManifest().version;
@@ -44,7 +44,7 @@ async function acknowledge(settings,ticket,ok){
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const {lastUpdate}=await store.get('lastUpdate');
   const update=lastUpdate?{token:lastUpdate.token,state:lastUpdate.state}:null;
-  const body=enc(JSON.stringify({id,name,version,ok,checkUpdates:true,update}));
+  const body=enc(JSON.stringify({id,name,version,ok,checkUpdates:true,update,rules,settingsReport}));
   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc(ticket)},key,body);
   const r=await fetch('http://'+settings.host+':49638/v1/result',{
     headers:{'X-TB-Ticket':ticket,'X-TB-Result':hex(iv)+hex(cipher)},
@@ -177,6 +177,12 @@ pub.onReport.addListener(json=>{
     const previous=devices.find(d=>d.id===row.id&&d.account===row.account);
     if(previous&&previous.seen>row.seen)return;
     row.success=row.ok?row.seen:previous?.success||null;
+    if(row.sync){
+      for(const a of row.sync.accounts){
+        const last=previous?.sync?.accounts.find(old=>old.key===a.key);
+        a.success=a.state==='S'?row.seen:last?.success||null;
+      }
+    }
     let job=previous?.job;
     if(job){
       row.job=job;
@@ -287,9 +293,10 @@ async function run(message={}){
     }
   }catch(e){msg='同期を保留しました。'+e.message}
   if(settingResult.text)msg+='　'+settingResult.text;
+  const rules=blocks===null?'off':ok?'ok':'error';
   ok=ok&&settingResult.ok;
   if(ticket){
-    try{await acknowledge(next,ticket,ok)}
+    try{await acknowledge(next,ticket,ok,rules,settingResult.report||null)}
     catch{msg+='（親機への結果報告に失敗）'}
   }
   return msg;
@@ -325,12 +332,14 @@ async function syncSettings(bundle,message){
   const {accountLinks={},accountPreview}=await store.get(['accountLinks','accountPreview']);
   if(!bundle){
     if(accountPreview)await store.set({accountPreview:null});
-    return {ok:true,text:''};
+    return {ok:true,text:'',report:{states:'',deletions:0,removeErrors:0}};
   }
   const {items,removed,failed}=bundle;
   if(!Array.isArray(items)||!Array.isArray(removed)||items.length>128)throw Error('配信内容を確認してください。');
   const previousLinks=JSON.stringify(accountLinks);
   const pending=[],deletions=[],errors=[];
+  // One code per delivered account in order. Never return addresses, settings or exception text.
+  const report={states:'',deletions:0,removeErrors:0};
   let synced=0;
   for(const item of items){
     if(!/^server\d+$/.test(item.key))throw Error('アカウント識別子が不正です。');
@@ -340,15 +349,23 @@ async function syncSettings(bundle,message){
     const summary={key:item.key,hash,email:item.email,imap:item.imap,smtp:item.smtp,
       reply:item.sender?.reply,signature:item.sender?.signature?.text,folders:item.folders,name:item.sender?.name};
     if(link?.hash!==hash&&!message.approveSettings?.some(p=>p.key===item.key&&p.hash===hash)){
-      pending.push(summary);continue;
+      pending.push(summary);report.states+='P';continue;
     }
     try{
       const digest=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',enc(JSON.stringify(item)))));
-      if(link?.digest===digest){synced++;continue}
-      const info=JSON.parse(await pub.applyAccount(JSON.stringify({item,known:link})));
-      accountLinks[item.key]={...info,hash,digest};
-      synced++;
-    }catch(e){errors.push(item.email+' '+e.message)}
+      let current=link;
+      if(link?.digest!==digest){
+        const info=JSON.parse(await pub.applyAccount(JSON.stringify({item,known:link})));
+        current=accountLinks[item.key]={...info,hash,digest};
+      }
+      const match=await pub.applyAccount(JSON.stringify({item,known:current,verify:true}));
+      if(match!=='match'){
+        report.states+='D';
+        errors.push(item.email+' 子機の設定が異なります。');
+        continue;
+      }
+      synced++;report.states+='S';
+    }catch(e){report.states+='E';errors.push(item.email+' '+e.message)}
   }
   for(const key of removed){
     const link=accountLinks[key];
@@ -357,13 +374,14 @@ async function syncSettings(bundle,message){
       try{
         await pub.applyAccount(JSON.stringify({remove:true,known:link}));
         delete accountLinks[key];
-      }catch(e){errors.push(e.message);deletions.push({key,email:link.email,hash:link.hash})}
+      }catch(e){report.removeErrors++;errors.push(e.message);deletions.push({key,email:link.email,hash:link.hash})}
     }else deletions.push({key,email:link.email,hash:link.hash});
   }
+  report.deletions=deletions.length;
   const preview=pending.length||deletions.length?{pending,deletions}:null;
   if(JSON.stringify(accountPreview)!==JSON.stringify(preview)||previousLinks!==JSON.stringify(accountLinks))
     await store.set({accountLinks,accountPreview:preview});
-  return {ok:!pending.length&&!errors.length&&!failed,text:'設定同期 '+synced+' 件'+
+  return {report,ok:!pending.length&&!errors.length&&!failed,text:'設定同期 '+synced+' 件'+
     (pending.length?'　承認待ち '+pending.length+' 件':'')+(failed?'　親機側で保留 '+failed+' 件':'')+
     (errors.length?'　設定保留 '+errors.join(' / '):'')};
 }

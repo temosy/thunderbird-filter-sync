@@ -115,7 +115,8 @@ const accountData={}, applied=[];
 const accountContext=vm.createContext({crypto,TextEncoder,Date,browser:{
   storage:{local:{get:async()=>structuredClone(accountData),set:async v=>Object.assign(accountData,structuredClone(v))}},
   publisher:{applyAccount:async json=>{
-    const {item,remove}=JSON.parse(json);
+    const {item,remove,verify}=JSON.parse(json);
+    if(verify)return 'match';
     applied.push(remove?'remove':item.key);
     return JSON.stringify({created:true,email:item?.email});
   }}
@@ -146,3 +147,33 @@ await sync(gone,{removeSettings:accountData.accountPreview.deletions[0]});
 assert.equal(applied.at(-1),'remove');
 assert.deepEqual(accountData.accountLinks,{});
 console.log('account approval and removal tests passed');
+
+// The report contains codes in the issued order, never the child's account data.
+const publisherSource=readFileSync(new URL('../addon/publisher.js',import.meta.url),'utf8');
+const decode=vm.runInNewContext('('+publisherSource.slice(publisherSource.indexOf('function readSyncReport('),
+  publisherSource.indexOf('function verifyAccount('))+')');
+const context={keys:['server1','server2'],blocked:['server3'],rules:true,enabled:true,removed:1};
+const settingsReport={states:'SP',deletions:1,removeErrors:0};
+const reportData={rules:'ok',settingsReport};
+const detail=decode(context,reportData);
+assert.equal(detail.accounts.map(a=>a.key+'='+a.state).join(','),'server1=S,server2=P,server3=B');
+assert.equal(detail.deletions,1);
+assert.equal(decode(context,{ok:true}),null);
+for(const changes of [{states:'S'},{states:'SSS'},{states:'SX'},{deletions:2},{removeErrors:2}]){
+  assert.ok(decode(context,{rules:'ok',settingsReport:{...settingsReport,...changes}}).invalid);
+}
+const perDevice=parent();
+const sendReport=await boot(perDevice,'2.12.0');
+await sendReport('a',{version:'2.12.0',sync:detail,ok:false});
+const firstSeen=now;
+now+=60000;
+await sendReport('a',{version:'2.12.0',sync:decode(context,{rules:'error',settingsReport:{...settingsReport,states:'DS'}}),ok:false});
+assert.equal(perDevice.devices[0].sync.accounts[0].success,firstSeen);
+assert.equal(perDevice.devices[0].sync.accounts[1].success,now);
+assert.equal(perDevice.devices[0].sync.accounts[2].success,null);
+assert.equal(perDevice.devices[0].success,null);
+assert.equal((await sync(bundle,{})).report.states,'P');
+const accepted=await sync(bundle,{approveSettings});
+assert.equal(accepted.report.states,'S');
+assert.ok(!JSON.stringify(accepted.report).includes('example.invalid'));
+console.log('per-device account report tests passed');

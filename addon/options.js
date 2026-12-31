@@ -25,6 +25,7 @@ el('code').oninput=codeState;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)conceal()});
 const version=browser.runtime.getManifest().version;
 el('version').textContent='v'+version;
+const accountNames=new Map();
 function displayDevices(devices,account){
   const rows=devices.filter(d=>d.account===account).sort((a,b)=>a.name.localeCompare(b.name,'ja')||a.id.localeCompare(b.id));
   const issues=rows.filter(d=>d.job?.issue);
@@ -94,9 +95,29 @@ function displayDevices(devices,account){
     if(d.version!==version)detail(v,'親機と異なる');
     date(tr,d.success);
     const stale=Date.now()-d.seen>=180000;
-    const state=cell(tr,d.ok?'成功':'失敗');
-    state.className=d.ok&&!stale?'good':'issue';
+    const sync=d.sync;
+    const state=cell(tr,sync?{ok:'成功',error:'失敗',off:'停止中'}[sync.rules]:'個別報告なし');
+    if(!sync)detail(state,d.ok?'全体：成功':'全体：失敗');
+    state.className=stale||(sync?sync.rules==='error':!d.ok)?'issue':'good';
     if(stale)detail(state,'報告なし');
+    const settings=cell(tr,'');
+    settings.className='accountState';
+    if(!sync)settings.textContent='未報告（子機 v2.12.0 以上が必要）';
+    else if(sync.invalid)settings.textContent='設定結果を取得できません';
+    else if(!sync.enabled)settings.textContent='配信オフ';
+    else{
+      const labels={S:'同期済み',P:'承認待ち',E:'反映エラー',D:'子機と不一致',B:'親機で保留'};
+      const n=sync.accounts.filter(a=>a.state==='S').length;
+      settings.textContent=sync.accounts.length?n+' / '+sync.accounts.length+' 件 同期済み':'対象なし';
+      for(const a of sync.accounts){
+        const time=a.success?'　最終一致 '+new Date(a.success).toLocaleString('ja-JP'):'';
+        detail(settings,(accountNames.get(a.key)||a.key)+'　'+labels[a.state]+time);
+        settings.lastChild.className=a.state==='S'?'good':'issue';
+      }
+      if(sync.deletions)detail(settings,'削除確認待ち '+sync.deletions+' 件'+
+        (sync.removeErrors?'（うちエラー '+sync.removeErrors+' 件）':''));
+    }
+    if(stale)detail(settings,'前回の報告内容');
     date(tr,d.seen);
     const action=cell(tr,'');
     if(!d.capable){
@@ -249,6 +270,7 @@ browser.storage.onChanged.addListener(changes=>{
 setInterval(()=>{if(!document.hidden&&active==='parent')refresh()},15000);
 (async()=>{
   for(const s of await browser.publisher.accounts()){
+    accountNames.set(s.key,s.name);
     el('account').add(new Option(s.name,s.key));
     const label=document.createElement('label'),box=document.createElement('input');
     box.type='checkbox';box.value=s.key;box.dataset.uri=s.uri;
