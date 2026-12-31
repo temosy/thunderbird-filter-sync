@@ -11,7 +11,7 @@
 
 GitHub にログインして [リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases) の Assets からも取得できます。配布版の親機 IP は `192.168.1.10` です。v1.1.0 の子機はそのまま利用できます。同じプロファイルに両方をインストールしないでください。
 
-デスクトップ版 Thunderbird 128 以降が対象です。macOS 版 162 のテスト用プロファイルで配信と受信を検証しました。Windows・Linux の実機と旧バージョンは未検証です。モバイル版は対象外です。
+デスクトップ版 Thunderbird 128 以降が対象です。macOS 版 162 のテスト用プロファイルで配信と受信を、161 で旧設定の引き継ぎと配信を検証しました。Windows・Linux の実機と旧バージョンは未検証です。モバイル版は対象外です。
 
 ## 親機のセットアップ
 
@@ -43,7 +43,7 @@ GitHub にログインして [リリース一覧](https://github.com/temosy/thun
 
 旧サービスと親機アドオンは同じポートを使用します。旧サービスのコードを引き継ぐと子機の再設定は不要です。切り替え中は子機が直近のルールを使い続けます。
 
-- macOS で `~/Library/Application Support/TBFilterSync` に以前の設定があり、ルールファイルのパスが一致する場合、初回起動時に IP とコードを自動で引き継いで配信を試みます。旧サービスが動いている間は「配信保留」になります。`launchctl bootout "gui/$(id -u)/local.tbfilter.addon"` で旧配信を停止し、旧 `local.tbfilter.addon.plist` を LaunchAgents の外へ退避します。
+- macOS で `~/Library/Application Support/TBFilterSync` に以前の設定があり、ルールファイルのパスが一致する場合、初回起動時に IP とコードを自動で引き継いで配信を試みます。旧サービスとの同時起動時は「配信中」と表示されても旧サービスが応答することがあります。`launchctl bootout "gui/$(id -u)/local.tbfilter.addon"` で旧配信を停止し、旧 `local.tbfilter.addon.plist` を LaunchAgents の外へ退避します。
 - Windows では以前作成した配信用タスクを停止・無効化します。Linux では `systemctl --user disable --now tbfilter.service` を実行します。手動実行中の場合は Ctrl+C で停止します。
 - 自動移行されない場合は旧配信ディレクトリの `code` の内容を親機アドオンの設定に入力します。「配信を開始・更新」を押し、子機の「今すぐ同期」で確認してください。旧サービスへ戻すときは先にアドオンの配信を停止します。
 
