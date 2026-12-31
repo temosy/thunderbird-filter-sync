@@ -1,6 +1,6 @@
 # Thunderbird 振り分け同期
 
-[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.6.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
+[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.7.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
 
 すべての端末に同じアドオンをインストールし、設定で「親機」「子機」「停止」を選びます。親機は LAN 内で 1 台だけにしてください。インストール後の同期間隔は約 1 分です。Python、Node.js、Thunderbird MCP、OS の常駐サービスは不要です。
 
@@ -26,6 +26,12 @@
 - 両方を v2.3.0 以降に更新してください。旧版でもルール同期は続きますが、結果の報告には対応しません。過去の同期日時は復元しません。子機で「今すぐ同期」を押すと、次の定期同期を待たずに確認できます。
 - 子機はルール取得後に、識別番号、表示名、バージョン、同期の成否、更新機能の対応状況と更新結果を暗号化して親機に報告します。親機はアドオンのローカル保存領域に最大 256 件の最新状態を保存します。GitHub には送りません。
 - ネットワーク切断、認証失敗、スリープ、Thunderbird 終了中は報告できません。「報告なし」だけでは原因は特定できません。詳細は子機の設定画面で確認してください。
+
+## 子機の更新通知（親機 v2.7.0 以降）
+
+親機が指示した更新の失敗、自動更新の無効、キャンセルを子機が報告すると、親機に子機名、バージョン、確認事項をデスクトップ通知します。親機の自動指示で再確認後も新版が見つからない場合も通知します。通常の「更新なし」、反映待ち、オフラインは失敗として扱いません。子機が単独で実行した Thunderbird の定期更新は対象外です。
+
+同じ指示とその自動再確認で同じ原因の通知は繰り返しません。通知をクリックすると設定が開きます。子機一覧の上にも警告が出ます。更新完了または新しい指示で警告は消えます。通知が見えない場合は親機の OS で Thunderbird の通知許可と集中モードを確認してください。
 
 ## 親機の更新に合わせて子機も更新する（親機 v2.6.0 以降）
 

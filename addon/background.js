@@ -107,7 +107,7 @@ function followParent(row,previous,rollout,settings){
   }
   row.autoVersion=installedVersion;
   row.job={token:newCode(),created:Date.now(),from:row.version,state:'queued',
-    auto:installedVersion,attempt:retry?2:1};
+    auto:installedVersion,attempt:retry?2:1,notified:retry?job.notified:null};
 }
 function requestUpdate(id,account){
   reports=reports.catch(()=>{}).then(async()=>{
@@ -140,6 +140,31 @@ function requestUpdate(id,account){
   });
   return reports;
 }
+const alertPrefix='filter-update-';
+browser.notifications.onClicked.addListener(id=>{
+  if(id.startsWith(alertPrefix))browser.runtime.openOptionsPage();
+});
+function updateIssue(row){
+  const job=row.job;
+  if(!job)return '';
+  switch(job.state){
+    case 'failed':return '更新の確認またはインストールに失敗しました。子機の通信状況を確認してください。';
+    case 'denied':return '更新がキャンセルされました。子機で権限と更新画面を確認してください。';
+    case 'disabled':return '子機の自動更新が無効です。アドオンの自動更新設定を確認してください。';
+    case 'current':
+      if(job.attempt===2&&job.auto&&newer(job.auto,row.version))
+        return '再確認しても新版が見つかりません。子機の対応バージョンと配布状況を確認してください。';
+  }
+  return '';
+}
+async function notifyIssue(row){
+  try{
+    await browser.notifications.create(alertPrefix+row.id,{
+      type:'basic',title:'振り分け同期 ・ 子機の更新要確認',
+      message:row.name+'（v'+row.version+'） '+row.job.issue
+    });
+  }catch(e){console.warn('通知を表示できませんでした',e)}
+}
 pub.onReport.addListener(json=>{
   const row=JSON.parse(json);
   reports=reports.catch(()=>{}).then(async()=>{
@@ -155,13 +180,27 @@ pub.onReport.addListener(json=>{
       else if(job.state!=='updated'&&row.update?.token===job.token)job.state=row.update.state;
       else if(['queued','sent'].includes(job.state)&&row.seen-job.created>=requestTTL)job.state='expired';
     }
-    followParent(row,previous,rollout,settings);
+    // A late first failure report can arrive after the retry deadline.
+    // Show it before replacing the job on a subsequent poll.
+    const incoming=updateIssue(row);
+    if(incoming&&incoming!==job.issue&&row.update?.token===job.token)
+      row.autoVersion=previous.autoVersion;
+    else followParent(row,previous,rollout,settings);
     job=row.job;
     const deliver=(!job?.auto||settings.autoChildren!==false)&&row.capable&&job&&['queued','sent'].includes(job.state)&&Date.now()-job.created<requestTTL;
     if(deliver)job.state='sent';
+    // Persist the warning with the job before notifying. Repeated reports and restarts
+    // must not repeat it, even if the OS suppresses the desktop notification.
+    const issue=updateIssue(row);
+    const notify=issue&&row.update?.token===job.token&&job.notified!==issue;
+    if(job){
+      job.issue=issue;
+      if(notify)job.notified=issue;
+    }
     delete row.update;
     const rest=devices.filter(d=>d.id!==row.id||d.account!==row.account);
     await store.set({devices:[row,...rest].slice(0,256)});
+    if(notify)void notifyIssue(row);
     if(deliver)return job.token;
     return '';
   });

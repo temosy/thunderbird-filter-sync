@@ -27,6 +27,14 @@ const version=browser.runtime.getManifest().version;
 el('version').textContent='v'+version;
 function displayDevices(devices,account){
   const rows=devices.filter(d=>d.account===account).sort((a,b)=>a.name.localeCompare(b.name,'ja')||a.id.localeCompare(b.id));
+  const issues=rows.filter(d=>d.job?.issue);
+  el('updateIssues').hidden=!issues.length;
+  el('issueCount').textContent='アドオン更新の確認が必要な子機　'+issues.length+' 台';
+  el('issueList').replaceChildren(...issues.map(d=>{
+    const item=document.createElement('li');
+    item.textContent=d.name+'（ID '+d.id.slice(0,6)+'、v'+d.version+'） '+d.job.issue;
+    return item;
+  }));
   el('count').textContent=rows.length+' 台';
   el('empty').hidden=rows.length>0;
   el('grid').hidden=el('legend').hidden=!rows.length;

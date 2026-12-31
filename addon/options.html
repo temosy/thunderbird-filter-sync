@@ -34,6 +34,8 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 #rows td:last-child{min-width:120px;max-width:165px}
 .deviceHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #updateAll{font-size:14px;background:#11665c;color:white;padding:8px 12px}
+#updateIssues{border-inline-start:4px solid #d97706;background:#f59e0b18;padding:10px 14px;margin:12px 0;font-size:14px;overflow-wrap:anywhere}
+#updateIssues ul{padding-inline-start:20px;margin:5px 0}
 </style>
 <small id="version"></small><h1>振り分け同期</h1>
 <section aria-live="polite"><small id="active"></small><br><output id="status">確認中…</output></section>
@@ -42,6 +44,7 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 <h2>子機一覧　<small id="count"></small></h2>
 <button type="button" id="updateAll" disabled>すべての子機に更新を指示</button>
 </div>
+<div id="updateIssues" role="status" hidden><strong id="issueCount"></strong><ul id="issueList"></ul></div>
 <p id="empty">まだ子機からの報告がありません。v2.3.0 以降の子機で「今すぐ同期」を押すと、ここに表示されます。</p>
 <div id="grid" hidden><table aria-label="子機の同期状況">
 <thead><tr><th>子機名</th><th>バージョン</th><th>最終同期成功</th><th>直近の結果</th><th>最終報告</th><th>アドオン更新</th></tr></thead>
