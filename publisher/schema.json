@@ -1,0 +1,6 @@
+[{"namespace":"publisher","functions":[
+ {"name":"accounts","type":"function","async":true,"parameters":[]},
+ {"name":"start","type":"function","async":true,"parameters":[{"name":"config","type":"string"}]},
+ {"name":"stop","type":"function","async":true,"parameters":[]},
+ {"name":"legacy","type":"function","async":true,"parameters":[]}
+]}]

@@ -10,12 +10,13 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--host', default='192.168.1.10', type=ipaddress.IPv4Address)
 args = parser.parse_args()
 files = ('api.js', 'background.js', 'manifest.json', 'options.html', 'options.js', 'schema.json')
-with zipfile.ZipFile(root / 'TBFilterSync.xpi', 'w') as out:
-    for name in files:
-        text = (root / 'addon' / name).read_text(encoding='utf-8')
-        text = text.replace('192.168.1.10', str(args.host))
-        if name.endswith('.json'):
-            json.loads(text)
-        info = zipfile.ZipInfo(name)
-        info.external_attr = 0o100644 << 16
-        out.writestr(info, text.encode(), compress_type=zipfile.ZIP_DEFLATED)
+for folder, filename in [('addon', 'TBFilterSync.xpi'), ('publisher', 'TBFilterPublisher.xpi')]:
+    with zipfile.ZipFile(root / filename, 'w') as out:
+        for name in files:
+            text = (root / folder / name).read_text(encoding='utf-8')
+            text = text.replace('192.168.1.10', str(args.host))
+            if name.endswith('.json'):
+                json.loads(text)
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o100644 << 16
+            out.writestr(info, text.encode(), compress_type=zipfile.ZIP_DEFLATED)

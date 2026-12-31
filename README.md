@@ -2,15 +2,50 @@
 
 同じ LAN にある親機 1 台から、デスクトップ版 Thunderbird にメールの振り分けルールを配信します。子機は専用アドオンだけで動作します。親機でルールを保存すると、起動中の子機が約 1 分ごとに変更を取得します。
 
-**親機の設定が済んでいる場合は、[最新版の TBFilterSync.xpi](https://github.com/temosy/thunderbird-filter-sync/releases/latest/download/TBFilterSync.xpi) を取得して、下の子機の手順だけを実行してください。** 非公開リポジトリにアクセスできる GitHub アカウントでログインしてください。[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases) の Assets からも取得できます。
+**親機・子機ともに Thunderbird のアドオンだけで動作します。** Node.js、Python、Thunderbird MCP、常駐サービスは不要です。親機の Thunderbird を終了すると配信は停止し、次回の起動時に再開します。
 
-| 役割 | 必要なもの |
-| --- | --- |
-| 子機 | Thunderbird 128 以降、TBFilterSync.xpi、親機のペアリングコード |
-| 親機 | Thunderbird、Node.js 22 以降、固定した LAN 内 IPv4 アドレス |
-| 配布用 XPI の再作成 | 親機の IP が配布版の `192.168.1.10` と異なる場合に Python 3.9 以降 |
+| インストール先 | ダウンロード | 役割 |
+| --- | --- | --- |
+| 親機 1 台 | [TBFilterPublisher.xpi](https://github.com/temosy/thunderbird-filter-sync/releases/latest/download/TBFilterPublisher.xpi) | 選択したアカウントの移動ルールを配信 |
+| その他の端末 | [TBFilterSync.xpi](https://github.com/temosy/thunderbird-filter-sync/releases/latest/download/TBFilterSync.xpi) | 約 1 分ごとに取得して起動中に反映 |
 
-macOS の Thunderbird 162 でテストしました。Windows と Linux の手順は実機未検証です。Android、iOS、iPadOS は対象外です。
+GitHub にログインして [リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases) の Assets からも取得できます。配布版の親機 IP は `192.168.1.10` です。v1.1.0 の子機はそのまま利用できます。同じプロファイルに両方をインストールしないでください。
+
+デスクトップ版 Thunderbird 128 以降が対象です。macOS 版 162 のテスト用プロファイルで配信と受信を検証しました。Windows・Linux の実機と旧バージョンは未検証です。モバイル版は対象外です。
+
+## 親機のセットアップ
+
+初回は Thunderbird の「メッセージフィルター」で、同じ IMAP アカウント内のフォルダーへ移動する通常ルールを 1 件以上作って保存します。旧 Node.js 版から移行する場合は次節も確認してください。
+
+### Windows の親機
+
+1. `TBFilterPublisher.xpi` をダウンロードし、Thunderbird の右上のメニュー →「アドオンとテーマ」→ 歯車 →「ファイルからアドオンをインストール」で選びます。
+2. 信頼しているプライベート LAN 内で使用します。ネットワークのアクセス許可を求められた場合は、パブリックネットワークに公開しないでください。
+
+### macOS の親機
+
+1. 「ツール」→「アドオンとテーマ」→ 歯車 →「ファイルからアドオンをインストール」で `TBFilterPublisher.xpi` を選びます。
+2. ローカルネットワークのアクセス確認が表示された場合は、Thunderbird のアクセスを許可します。ウィンドウを閉じても Thunderbird 自体が起動していれば配信は続きます。
+
+### Linux の親機
+
+1. XPI を「ダウンロード」に保存し、Thunderbird のメニュー →「アドオンとテーマ」→ 歯車 →「ファイルからアドオンをインストール」で `TBFilterPublisher.xpi` を選びます。
+2. Snap・Flatpak 版ではネットワークの待ち受けが許可されているか確認してください。systemd の登録は不要です。
+
+### 配信開始と確認（全 OS 共通）
+
+1. 親機アドオンは Thunderbird 内部のフィルターへのアクセスと LAN 通信に実験的 API を使い、フルアクセスを要求します。信頼できるファイルだけインストールしてください。
+2. 「振り分け同期・親機」の設定でアカウントと親機の LAN アドレスを確認します。配布版では `192.168.1.10` を固定して使います。別の IP の場合は下のビルド手順を参照してください。
+3. 初回はペアリングコードを空欄にして「配信を開始・更新」を押します。「配信中」とルール件数が表示されたら「コードを表示」で 32 文字のコードを確認し、子機で入力します。コードは GitHub やチャットに貼り付けないでください。
+4. 起動時に自動で再開します。「配信を停止」で止めると、手動で再開するまで停止を維持します。TCP 49638 で IPv4 の接続を待ち受け、指定した宛先 IP と同じ /24 の送信元に限って要求を処理します。
+
+### 旧 Node.js 親機からの移行
+
+旧サービスと親機アドオンは同じポートを使用します。旧サービスのコードを引き継ぐと子機の再設定は不要です。切り替え中は子機が直近のルールを使い続けます。
+
+- macOS で `~/Library/Application Support/TBFilterSync` に以前の設定があり、ルールファイルのパスが一致する場合、初回起動時に IP とコードを自動で引き継いで配信を試みます。旧サービスが動いている間は「配信保留」になります。`launchctl bootout "gui/$(id -u)/local.tbfilter.addon"` で旧配信を停止し、旧 `local.tbfilter.addon.plist` を LaunchAgents の外へ退避します。
+- Windows では以前作成した配信用タスクを停止・無効化します。Linux では `systemctl --user disable --now tbfilter.service` を実行します。手動実行中の場合は Ctrl+C で停止します。
+- 自動移行されない場合は旧配信ディレクトリの `code` の内容を親機アドオンの設定に入力します。「配信を開始・更新」を押し、子機の「今すぐ同期」で確認してください。旧サービスへ戻すときは先にアドオンの配信を停止します。
 
 ## 子機のセットアップ
 
@@ -43,93 +78,9 @@ macOS の Thunderbird 162 でテストしました。Windows と Linux の手順
 2. アドオンの設定画面で親機の 32 文字のコードを入力し、「接続して同期」を押します。画面が開かない場合はアドオン一覧から「振り分け同期 for Thunderbird」の設定を開きます。
 3. 「同期済み」と件数を確認します。フィルター一覧を開いたままだった場合は一覧を開き直してください。「今すぐ同期」で手動取得もできます。
 
-セットアップ済みの Mac 親機では「ペアリングコードを表示.command」を開くか、ターミナルで次を実行します。
-
-```sh
-cat "$HOME/Library/Application Support/TBFilterSync/code"
-```
-
-コードはパスワードと同様に扱い、チャットや GitHub に貼り付けないでください。
-
-## 親機を新規に構築する場合
-
-既存の親機では再設定は不要です。親機自身には受信用アドオンをインストールしません。
-
-1. Node.js 22 以降を導入し、このリポジトリを非公開の作業ディレクトリに clone するかソース ZIP を展開します。追加の npm パッケージは不要です。
-2. Thunderbird の「ヘルプ」→「トラブルシューティング情報」→「プロファイルフォルダー」から該当プロファイルを開きます。
-3. 同じ IMAP アカウント内のフォルダーへ移動する通常のルールを最低 1 件作成し、保存します。`ImapMail` の該当サーバーディレクトリで `msgFilterRules.dat` を確認します。
-4. 以下の例の IP、プロファイル名、サーバーディレクトリを環境に合わせて変更します。各コマンドはリポジトリのルートで実行します。`setup.cjs` は移動先からアカウントを判別し、親機専用の `config.json` と `code` を作ります。既存設定は上書きしません。
-
-### macOS の親機
-
-```sh
-node setup.cjs 192.168.1.10 "$HOME/Library/Thunderbird/Profiles/PROFILE/ImapMail/imap.example.org/msgFilterRules.dat"
-cat code
-node publish.cjs
-```
-
-ログイン時に自動起動する場合は、手動起動した配信を Ctrl+C で止め、次を実行します。リポジトリを後から移動した場合は登録し直してください。
-
-```sh
-mkdir -p "$HOME/Library/LaunchAgents"
-plist="$HOME/Library/LaunchAgents/local.tbfilter.addon.plist"
-plutil -create xml1 "$plist"
-plutil -insert Label -string local.tbfilter.addon "$plist"
-plutil -insert ProgramArguments -array "$plist"
-plutil -insert ProgramArguments.0 -string "$(command -v node)" "$plist"
-plutil -insert ProgramArguments.1 -string "$PWD/publish.cjs" "$plist"
-plutil -insert RunAtLoad -bool YES "$plist"
-plutil -insert KeepAlive -bool YES "$plist"
-launchctl bootstrap "gui/$(id -u)" "$plist"
-```
-
-停止には `launchctl bootout "gui/$(id -u)/local.tbfilter.addon"` を使います。次回のログイン時に再開します。
-
-### Windows の親機
-
-PowerShell で次を実行します。設定ディレクトリには本人のみがアクセスできる場所を選んでください。
-
-```powershell
-node setup.cjs 192.168.1.10 "$env:APPDATA\Thunderbird\Profiles\PROFILE\ImapMail\imap.example.org\msgFilterRules.dat"
-Get-Content .\code
-node .\publish.cjs
-```
-
-自動起動する場合は Ctrl+C で手動配信を止め、タスク スケジューラで自分のログオン時に実行するタスクを作ります。「プログラム」に `(Get-Command node).Source` の出力、「引数」に `(Resolve-Path .\publish.cjs).Path` の出力を二重引用符で囲んで指定します。長時間実行するため、一定時間後に停止する設定を解除します。
-
-### Linux の親機
-
-```sh
-node setup.cjs 192.168.1.10 "$HOME/.thunderbird/PROFILE/ImapMail/imap.example.org/msgFilterRules.dat"
-cat code
-node publish.cjs
-```
-
-Snap・Flatpak 版の保存先は Thunderbird のトラブルシューティング情報で確認します。systemd で自動起動する場合は Ctrl+C で手動配信を止めてから、次を実行します。
-
-```sh
-mkdir -p "$HOME/.config/systemd/user"
-cat > "$HOME/.config/systemd/user/tbfilter.service" <<UNIT
-[Unit]
-Description=Thunderbird filter publisher
-
-[Service]
-ExecStart="$(command -v node)" "$PWD/publish.cjs"
-Restart=on-failure
-RestartSec=15
-
-[Install]
-WantedBy=default.target
-UNIT
-systemctl --user daemon-reload
-systemctl --user enable --now tbfilter.service
-```
-
-停止と自動起動の解除には `systemctl --user disable --now tbfilter.service` を使います。
-
 ### IP を変更する場合と XPI のビルド
 
-配布版の接続先は `192.168.1.10:49638` です。別の IP を使う場合は、親機の `config.json` の `host` と同じアドレスで XPI を作り、全子機にインストールします。変更後は親機の配信も再起動します。
+配布版の接続先は `192.168.1.10:49638` です。別の IP を使う場合は、親機アドオンの設定 と同じアドレスで XPI を作り、全子機にインストールします。ビルド時だけ Python 3.9 以降を使います。変更後は親機の設定も「配信を開始・更新」で保存します。
 
 ```sh
 # macOS / Linux
@@ -141,7 +92,7 @@ python3 build.py --host 192.168.1.20
 py -3 build.py --host 192.168.1.20
 ```
 
-出力はリポジトリ直下の `TBFilterSync.xpi` です。引数を省略すると配布版と同じ接続先になります。ビルドには addon 内の 6 ファイルだけを使用します。
+出力はリポジトリ直下の `TBFilterPublisher.xpi` と `TBFilterSync.xpi` です。引数を省略すると配布版と同じ接続先になります。
 
 ## 同期の挙動と制限
 
