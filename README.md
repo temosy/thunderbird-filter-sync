@@ -1,6 +1,6 @@
 # Thunderbird 振り分け同期
 
-[**TBFilterSync.xpi をダウンロード**](https://github.com/temosy/thunderbird-filter-sync/releases/latest/download/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
+[**TBFilterSync.xpi をダウンロード**](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/v2.2.0/TBFilterSync.xpi)　·　[リリース一覧](https://github.com/temosy/thunderbird-filter-sync/releases)
 
 すべての端末に同じアドオンをインストールし、設定で「親機」「子機」「停止」を選びます。親機は LAN 内で 1 台だけにしてください。インストール後の同期間隔は約 1 分です。Python、Node.js、Thunderbird MCP、OS の常駐サービスは不要です。
 
@@ -12,6 +12,22 @@
 
 デスクトップ版 Thunderbird 128 以降が対象です。macOS 版 162 の独立した 2 プロファイルで、旧子機の設定引き継ぎ、同期、役割の入れ替え、停止を検証しました。Windows と Linux の実機は未検証です。モバイル版は対象外です。
 
+## 自動更新（v2.2.0 以降）
+
+親機・子機ともに Thunderbird 標準の更新確認を利用します。旧版には更新先 URL がないため、v2.1.0 以前からは各端末で一度だけ上書きインストールしてください。アンインストールすると設定が失われることがあります。
+
+1. 「アドオンとテーマ」→「拡張機能」で「振り分け同期 for Thunderbird」の詳細を開き、自動更新を「オン」にします。「既定」なら全体の自動更新設定に従います。
+2. 新版は Thunderbird の更新確認時に取得されます。すぐ確認する場合は歯車の「今すぐ更新を確認」を使います。再起動や権限確認を求められた場合は画面に従ってください。
+3. 親機が停止していても各端末が HTTPS で更新情報を直接取得します。LAN 内のルール同期とは独立しています。更新にはインターネット接続が必要です。
+
+## リリース担当者向け
+
+- `addon/manifest.json` の version を新しい X.Y.Z に変更し、main に取り込んでから対応するコミットに vX.Y.Z タグの正式 Release を公開します。XPI を添付する場合は先に `python3 build.py` で作った TBFilterSync.xpi を使用してください。添付がない場合は Actions でビルドします。
+- 非公開の開発リポジトリで GitHub Actions の「Distribute Thunderbird update」が実行され、配布専用リポジトリにタグ別の XPI と [updates.json](https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/updates.json) を送ります。XPI は公開され、その中のコードも閲覧可能です。利用者の設定やコードをパッケージに含めないでください。
+- 下書き、プレリリース、タグの push のみでは配布されません。別のワークフローが GITHUB_TOKEN で作ったリリースではイベントが発生しないため、必要なら Actions の Run workflow で正式版のタグを指定します。失敗時も同様に再実行できます。
+- 配布には配布先専用の書き込み用デプロイキーを使用します。秘密鍵は開発側の Actions Secret `UPDATE_DEPLOY_KEY` にのみ保存します。アドオン本体に GitHub の認証情報は不要です。配布先への書き込みは更新コードの配布権限になるため、管理者を限定してください。
+- Actions の成功と公開先のバージョン、SHA-256 を確認します。CDN への反映には時間がかかる場合があります。すでに配布したバージョンの差し替えや巻き戻しはできません。修正は新しいバージョンでリリースしてください。
+
 ## 旧版から更新する場合
 
 - **統合版 v2.0.0**　削除せず上書き更新すると、親機・子機の役割、アカウント、IP、コードを引き継ぎます。子機の再ペアリングは不要です。
@@ -22,7 +38,7 @@
 
 ## インストール手順
 
-非公開リポジトリにアクセスできるアカウントで GitHub にログインし、上のリンクか Releases の Assets から XPI を保存します。展開は不要です。Thunderbird 内部のフィルターと LAN 通信に実験的 API を使うため、フルアクセスを要求します。信頼できる配布元のファイルだけ使用してください。
+[公開配布先](https://github.com/temosy/thunderbird-filter-sync-updates) の最新バージョンのフォルダーから TBFilterSync.xpi をダウンロードします。GitHub のログインは不要です。展開は不要です。Thunderbird 内部のフィルターと LAN 通信に実験的 API を使うため、フルアクセスを要求します。信頼できる配布元のファイルだけ使用してください。
 
 ### Windows
 

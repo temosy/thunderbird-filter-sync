@@ -1,12 +1,13 @@
 {
   "manifest_version": 2,
   "name": "振り分け同期 for Thunderbird",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "設定で親機と子機を切り替え、LAN 内でメールの振り分けルールを同期します。",
   "browser_specific_settings": {
     "gecko": {
       "id": "tbfilter-lan@local.invalid",
-      "strict_min_version": "128.0"
+      "strict_min_version": "128.0",
+      "update_url": "https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/updates.json"
     }
   },
   "permissions": [
