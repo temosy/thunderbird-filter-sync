@@ -101,7 +101,7 @@ function displayDevices(devices,account){
       updated:'更新完了 v'+d.version,expired:'期限切れ',pending:'反映待ち・子機を確認',
       disabled:'子機の自動更新が無効',failed:'確認または更新に失敗',denied:'子機でキャンセル'};
     detail(action,labels[expired?'expired':d.job.state]);
-    detail(action,'指示 '+new Date(d.job.created).toLocaleString('ja-JP'));
+    detail(action,(d.job.auto?'自動指示 ':'指示 ')+new Date(d.job.created).toLocaleString('ja-JP'));
   }
 }
 function render(){
@@ -129,6 +129,7 @@ async function refresh(fill=false){
   if(!fill)return;
   el('deviceName').value=deviceName;
   const cfg=settings;
+  el('autoChildren').checked=cfg?.autoChildren!==false;
   savedCode=cfg?.code||'';
   el('code').value=savedCode;
   form.elements.role.value=active;
@@ -151,7 +152,7 @@ async function send(save){
         !host.split('.').every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&+n<256))throw Error('親機の LAN アドレスを確認してください。');
       if(!await browser.permissions.request({origins:['http://'+host+'/*']}))throw Error('接続先が許可されませんでした。');
     }
-    const msg=await browser.runtime.sendMessage(save?{save,role:role(),host,account:el('account').value,deviceName:el('deviceName').value.trim(),code:el('code').value.trim()}:{});
+    const msg=await browser.runtime.sendMessage(save?{save,role:role(),host,autoChildren:el('autoChildren').checked,account:el('account').value,deviceName:el('deviceName').value.trim(),code:el('code').value.trim()}:{});
     if(save&&!msg.startsWith('要確認'))await refresh(true);
     else await refresh();
     el('status').textContent=msg;

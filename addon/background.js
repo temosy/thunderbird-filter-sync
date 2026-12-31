@@ -74,6 +74,41 @@ function newer(v,base){
   for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];
   return false;
 }
+const installedVersion=browser.runtime.getManifest().version;
+// Pre-2.6 profiles have no recorded version. An existing parent is an upgrade.
+async function recordVersion(){
+  const {lastVersion,settings}=await store.get(['lastVersion','settings']);
+  if(lastVersion===installedVersion)return;
+  const upgraded=!lastVersion||newer(installedVersion,lastVersion);
+  const rollout=upgraded&&settings?.role==='parent'&&settings.autoChildren!==false
+    ?{version:installedVersion,account:settings.account,started:Date.now()}:null;
+  await store.set({lastVersion:installedVersion,rollout});
+}
+// Create the command on contact so an offline device cannot miss the manual 24h window.
+function followParent(row,previous,rollout,settings){
+  row.autoVersion=previous?.autoVersion;
+  if(!row.capable||settings.autoChildren===false||rollout?.account!==row.account||
+     rollout?.version!==installedVersion||!newer(installedVersion,row.version))return;
+  const job=row.job;
+  const age=job?Date.now()-job.created:Infinity;
+  const retry=job?.auto===installedVersion&&job.attempt===1&&
+    ['current','failed'].includes(job.state)&&age>=600000;
+  if(row.autoVersion===installedVersion&&!retry)return;
+  if(job&&age<requestTTL){
+    if(['queued','sent'].includes(job.state)){
+      row.autoVersion=installedVersion;
+      return;
+    }
+    if(['pending','checking'].includes(job.state)||age<60000)return;
+    if(job.created>=rollout.started&&!job.auto){
+      row.autoVersion=installedVersion;
+      return;
+    }
+  }
+  row.autoVersion=installedVersion;
+  row.job={token:newCode(),created:Date.now(),from:row.version,state:'queued',
+    auto:installedVersion,attempt:retry?2:1};
+}
 function requestUpdate(id,account){
   reports=reports.catch(()=>{}).then(async()=>{
     const {devices=[],settings}=await store.get(['devices','settings']);
@@ -108,19 +143,21 @@ function requestUpdate(id,account){
 pub.onReport.addListener(json=>{
   const row=JSON.parse(json);
   reports=reports.catch(()=>{}).then(async()=>{
-    const {settings,devices=[]}=await store.get(['settings','devices']);
+    const {settings,devices=[],rollout}=await store.get(['settings','devices','rollout']);
     if(settings?.role!=='parent'||settings.account!==row.account)return;
     const previous=devices.find(d=>d.id===row.id&&d.account===row.account);
     if(previous&&previous.seen>row.seen)return;
     row.success=row.ok?row.seen:previous?.success||null;
-    const job=previous?.job;
+    let job=previous?.job;
     if(job){
       row.job=job;
       if(newer(row.version,job.from))job.state='updated';
       else if(job.state!=='updated'&&row.update?.token===job.token)job.state=row.update.state;
       else if(['queued','sent'].includes(job.state)&&row.seen-job.created>=requestTTL)job.state='expired';
     }
-    const deliver=row.capable&&job&&['queued','sent'].includes(job.state)&&Date.now()-job.created<requestTTL;
+    followParent(row,previous,rollout,settings);
+    job=row.job;
+    const deliver=(!job?.auto||settings.autoChildren!==false)&&row.capable&&job&&['queued','sent'].includes(job.state)&&Date.now()-job.created<requestTTL;
     if(deliver)job.state='sent';
     delete row.update;
     const rest=devices.filter(d=>d.id!==row.id||d.account!==row.account);
@@ -163,7 +200,7 @@ async function run(message={}){
     if(role==='parent'){
       const server=(await pub.accounts()).find(s=>s.key===account);
       if(!server)throw Error('配信元を選んでください。');
-      Object.assign(next,{account,uri:server.uri});
+      Object.assign(next,{account,uri:server.uri,autoChildren:message.autoChildren!==false});
     }
   }
   if(next.role==='off'){await pub.stop();return '停止中'}
@@ -201,7 +238,7 @@ async function run(message={}){
   return msg;
 }
 // Serialize role changes with automatic ticks, including any in-flight fetch.
-let queue=Promise.resolve();
+let queue=recordVersion().catch(e=>console.error('版の記録に失敗しました',e));
 function schedule(message){
   queue=queue.then(async()=>{
     let status;
