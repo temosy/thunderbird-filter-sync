@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "振り分け同期 for Thunderbird",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "設定で親機と子機を切り替え、LAN 内でメールの振り分けルールを同期します。",
   "browser_specific_settings": {
     "gecko": {

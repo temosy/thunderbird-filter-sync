@@ -124,12 +124,51 @@ function displayDevices(devices,account){
     detail(action,(d.job.auto?'自動指示 ':'指示 ')+new Date(d.job.created).toLocaleString('ja-JP'));
   }
 }
+function showReview(preview){
+  const root=el('review');
+  root.hidden=!preview||active!=='child'||role()!=='child';
+  root.replaceChildren();
+  if(!preview)return;
+  function add(tag,text){
+    const n=document.createElement(tag);n.textContent=text;root.append(n);return n;
+  }
+  function action(label,msg,question){
+    const b=add('button',label);b.type='button';
+    b.onclick=async()=>{
+      if(!confirm(question))return;
+      b.disabled=true;
+      try{await browser.runtime.sendMessage(msg);await refresh()}
+      finally{b.disabled=false}
+    };
+  }
+  const methods={1:'認証なし',3:'通常のパスワード',4:'暗号化パスワード',5:'GSSAPI',6:'NTLM',10:'OAuth2'};
+  const endpoint=e=>e.host+':'+e.port+' '+(e.security===3?'SSL/TLS':'STARTTLS')+' '+e.user+' '+(methods[e.auth]||'未対応');
+  for(const p of preview.pending){
+    add('h2','アカウント設定の確認　'+p.email);
+    add('pre',['IMAP '+endpoint(p.imap),p.smtp?'SMTP '+endpoint(p.smtp):'SMTP は対象外',
+      p.name!==undefined?'差出人 '+p.name+'　返信先 '+(p.reply||'なし'):'',
+      p.signature!==undefined?'署名 '+p.signature:'',
+      p.folders?.fccFolderURI?'送信済み '+p.folders.fccFolderURI:'',
+      p.folders?.draftsFolderURI?'下書き '+p.folders.draftsFolderURI:'',
+      p.folders?.templatesFolderURI?'テンプレート '+p.folders.templatesFolderURI:''].filter(Boolean).join('\n'));
+  }
+  if(preview.pending.length)action('確認した設定を同期（'+preview.pending.length+' 件）',
+    {approveSettings:preview.pending.map(({key,hash})=>({key,hash}))},
+    '表示された接続先を信頼し、該当するアカウントを追加または上書きしますか？ 以後、表示名や受信間隔は自動同期されます。');
+  for(const p of preview.deletions){
+    add('h2','親機で削除されたアカウント');
+    action(p.email+' をこの子機から外す',{removeSettings:p},
+      p.email+' の設定をこの子機から削除しますか？ サーバーのメールは削除しません。ローカルのメールデータは保持します。');
+  }
+}
+el('enableAccounts').onchange=()=>{el('shareDetails').hidden=!el('enableAccounts').checked};
 function render(){
   conceal();codeState();
   const parent=role()==='parent';
   el('fields').hidden=role()==='off';
   el('source').hidden=!parent;
   el('device').hidden=role()!=='child';
+  el('review').hidden=active!=='child'||role()!=='child'||!el('review').childElementCount;
   el('devices').hidden=active!=='parent'||!parent;
   if(role()==='child'&&!el('deviceName').value)
     browser.runtime.sendMessage({identity:true}).then(d=>{el('deviceName').placeholder=d.name});
@@ -140,15 +179,21 @@ function render(){
   el('note').textContent=role()===active?'':'保存すると現在の役割を停止して切り替えます。';
 }
 async function refresh(fill=false){
-  const {settings,status,checked,devices=[],deviceName=''}=await browser.storage.local.get(['settings','status','checked','devices','deviceName']);
+  const {settings,status,checked,devices=[],deviceName='',accountPreview}=await browser.storage.local.get(['accountPreview','settings','status','checked','devices','deviceName']);
   active=settings?.role||'off';
   el('active').textContent='現在の設定　'+roles[active]+(checked?'　'+new Date(checked).toLocaleString('ja-JP'):'');
   el('status').textContent=status||'役割を選んでください。';
   if(active==='parent')displayDevices(devices,settings.account);
   el('devices').hidden=active!=='parent'||role()!=='parent';
-  if(!fill)return;
+  if(!fill){showReview(accountPreview);return}
   el('deviceName').value=deviceName;
   const cfg=settings;
+  const share=cfg?.share;
+  el('rules').checked=share?.rules!==false;
+  el('enableAccounts').checked=!!share?.selected?.length;
+  el('shareDetails').hidden=!el('enableAccounts').checked;
+  for(const key of ['smtp','sender','folders','deletion'])el(key).checked=share?.[key]??(key!=='deletion');
+  for(const box of el('shareList').querySelectorAll('input'))box.checked=!!share?.selected?.some(s=>s.key===box.value&&s.uri===box.dataset.uri);
   el('autoChildren').checked=cfg?.autoChildren!==false;
   savedCode=cfg?.code||'';
   el('code').value=savedCode;
@@ -157,7 +202,7 @@ async function refresh(fill=false){
     el('host').value=cfg.host;
     if(cfg.account)el('account').value=cfg.account;
   }
-  render();
+  render();showReview(accountPreview);
 }
 async function send(save){
   if(save&&role()==='parent'&&savedCode&&el('code').value.trim()&&el('code').value.trim()!==savedCode){
@@ -172,7 +217,14 @@ async function send(save){
         !host.split('.').every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&+n<256))throw Error('親機の LAN アドレスを確認してください。');
       if(!await browser.permissions.request({origins:['http://'+host+'/*']}))throw Error('接続先が許可されませんでした。');
     }
-    const msg=await browser.runtime.sendMessage(save?{save,role:role(),host,autoChildren:el('autoChildren').checked,account:el('account').value,deviceName:el('deviceName').value.trim(),code:el('code').value.trim()}:{});
+    const share={keys:[]};
+    for(const key of ['smtp','sender','folders','deletion','rules'])share[key]=el(key).checked;
+    if(save&&role()==='parent'&&el('enableAccounts').checked){
+      share.keys=Array.from(el('shareList').querySelectorAll('input:checked'),n=>n.value);
+      if(!share.keys.length)throw Error('配信する IMAP アカウントを選んでください。');
+      if(!confirm('選択した '+share.keys.length+' 件のアカウント設定を、ペアリングコードを持つ子機に配信しますか？'))return;
+    }
+    const msg=await browser.runtime.sendMessage(save?{save,share,role:role(),host,autoChildren:el('autoChildren').checked,account:el('account').value,deviceName:el('deviceName').value.trim(),code:el('code').value.trim()}:{});
     if(save&&!msg.startsWith('要確認'))await refresh(true);
     else await refresh();
     el('status').textContent=msg;
@@ -196,6 +248,11 @@ browser.storage.onChanged.addListener(changes=>{
 });
 setInterval(()=>{if(!document.hidden&&active==='parent')refresh()},15000);
 (async()=>{
-  for(const s of await browser.publisher.accounts())el('account').add(new Option(s.name,s.key));
+  for(const s of await browser.publisher.accounts()){
+    el('account').add(new Option(s.name,s.key));
+    const label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.value=s.key;box.dataset.uri=s.uri;
+    label.append(box,' '+s.name);el('shareList').append(label);
+  }
   await refresh(true);
 })();

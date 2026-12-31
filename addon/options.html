@@ -38,6 +38,11 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 #updateAll{font-size:14px;background:#11665c;color:white;padding:8px 12px}
 #updateIssues{border-inline-start:4px solid #d97706;background:#f59e0b18;padding:10px 14px;margin:12px 0;font-size:14px;overflow-wrap:anywhere}
 #updateIssues ul{padding-inline-start:20px;margin:5px 0}
+#sharing,#review{padding:14px;border:1px solid #8996;border-radius:10px;margin:14px 0}
+#sharing label{display:block;margin:6px 0;font-weight:400}
+#shareList{padding-left:20px;overflow-wrap:anywhere}
+#review pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px system-ui}
+#sharing h2,#review h2{margin-top:0}
 </style>
 <small id="version"></small><h1>振り分け同期</h1>
 <section aria-live="polite"><small id="active"></small><br><output id="status">確認中…</output></section>
@@ -66,12 +71,25 @@ td time{font-variant-numeric:tabular-nums;white-space:nowrap}
 <label><input type="radio" name="role" value="off" checked> 停止<span>ルールは保持</span></label>
 </fieldset>
 <div id="fields" hidden>
+<div id="review" hidden></div>
 <div id="device" hidden>
 <h2><label for="deviceName">親機に表示する子機名</label></h2>
 <input id="deviceName" maxlength="40" placeholder="空欄で自動命名" autocomplete="off">
 <p>名前を変更したら「子機として同期」で保存します。名前、識別番号、アドオンのバージョン、同期結果を親機に暗号化して送ります。</p>
 </div>
 <div id="source"><h2><label for="account">配信元アカウント</label></h2><select id="account"></select>
+<div id="sharing">
+<h2>同期する項目</h2>
+<label><input type="checkbox" id="rules" checked> 振り分けルール（上の配信元のみ）</label>
+<label><input type="checkbox" id="enableAccounts"> IMAP アカウント設定（複数選択可）</label>
+<div id="shareDetails" hidden>
+<div id="shareList"></div>
+<label><input type="checkbox" id="smtp" checked> 送信サーバー（SMTP）</label>
+<label><input type="checkbox" id="sender" checked> 既定の差出人・返信先・本文署名</label>
+<label><input type="checkbox" id="folders" checked> 送信済み・下書き・テンプレートの保存先</label>
+<label><input type="checkbox" id="deletion"> 親機でのアカウント削除を子機に通知し、子機で確認後に削除</label>
+<p>選んだ設定はペアリング済みの対応子機に配信されます。パスワードや認証トークンは送信しません。選択を外しても子機の設定は残ります。</p>
+</div></div>
 <p><label><input type="checkbox" id="autoChildren" checked> 親機のアドオン更新時に、旧版の子機すべてに自動で更新を指示する</label><br>
 v2.4.0 以降の子機が次に通信したときに実行します。「親機として配信」で設定を保存します。</p></div>
 <h2><label for="host">親機の LAN アドレス</label></h2>

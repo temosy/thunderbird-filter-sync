@@ -11,7 +11,7 @@ async function receive(code,host,report=false){
  const proof=hex(await sign(await sign(raw,'tb-sync-1/request'),nonce));
  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),9000);
  try{
-  const r=await fetch('http://'+host+':49638/v1',{headers:{'X-TB-Auth':proof,'X-TB-Challenge':nonce,...(report?{'X-TB-Report':'1'}:{})},
+  const r=await fetch('http://'+host+':49638/v1',{headers:{'X-TB-Auth':proof,'X-TB-Challenge':nonce,...(report?{'X-TB-Report':'1','X-TB-Accounts':'1'}:{})},
     cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
   if(!r.ok)throw Error(r.status===403?'ペアリングコードを確認してください。':'親機のルールを読み取れません。');
   const data=new Uint8Array(await r.arrayBuffer());
@@ -241,7 +241,13 @@ async function run(message={}){
       (message.deviceName.length>40||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(message.deviceName)))
       throw Error('子機名は制御文字を含まない40文字以内にしてください。');
     if(role==='parent'){
-      const server=(await pub.accounts()).find(s=>s.key===account);
+      const choices=await pub.accounts();
+      const server=choices.find(s=>s.key===account);
+      const share=message.share||{};
+      const selected=choices.filter(s=>share.keys?.includes(s.key)).map(({key,uri})=>({key,uri}));
+      if(share.rules===false&&!selected.length)throw Error('同期項目を選んでください。');
+      next.share={selected,rules:share.rules!==false,smtp:!!share.smtp,sender:!!share.sender,
+        folders:!!share.folders,deletion:!!share.deletion};
       if(!server)throw Error('配信元を選んでください。');
       Object.assign(next,{account,uri:server.uri,autoChildren:message.autoChildren!==false});
     }
@@ -254,6 +260,9 @@ async function run(message={}){
   if(message.save){
     await pub.stop();
     const change={settings:next};
+    if(current.host!==next.host||current.code!==next.code||current.role!==next.role){
+      change.accountLinks={};change.accountPreview=null;
+    }
     if(next.role==='child'&&typeof message.deviceName==='string')change.deviceName=message.deviceName.trim();
     await store.set(change);
   }
@@ -263,17 +272,22 @@ async function run(message={}){
   if(!await browser.permissions.contains({origins:['http://'+next.host+'/*']}))
     throw Error('設定画面で子機の接続先を許可してください。');
   const reply=await receive(next.code,next.host,true);
-  const {blocks,ticket}=Array.isArray(reply)?{blocks:reply}:reply;
+  const {blocks,ticket,accounts}=Array.isArray(reply)?{blocks:reply}:reply;
+  let settingResult;
+  try{settingResult=await syncSettings(accounts,message)}
+  catch(e){settingResult={ok:false,text:'設定保留 '+e.message}}
   const {old=[]}=await store.get('old');
   let ok=false, msg;
   try{
-    msg=await browser.lanFilters.apply(JSON.stringify({old,blocks}));
+    msg=blocks===null?'OK:移動ルール停止中':await browser.lanFilters.apply(JSON.stringify({old,blocks}));
     if(msg.startsWith('OK:')){
-      if(JSON.stringify(old)!==JSON.stringify(blocks))await store.set({old:blocks});
+      if(blocks!==null&&JSON.stringify(old)!==JSON.stringify(blocks))await store.set({old:blocks});
       ok=true;
       msg='同期済み　'+msg.slice(3);
     }
   }catch(e){msg='同期を保留しました。'+e.message}
+  if(settingResult.text)msg+='　'+settingResult.text;
+  ok=ok&&settingResult.ok;
   if(ticket){
     try{await acknowledge(next,ticket,ok)}
     catch{msg+='（親機への結果報告に失敗）'}
@@ -293,6 +307,7 @@ function schedule(message){
   return queue;
 }
 browser.runtime.onMessage.addListener((m,sender)=>{
+  if((m.approveSettings||m.removeSettings)&&sender.url!==browser.runtime.getURL('options.html'))return;
   if(m.requestUpdate){
     if(sender.url!==browser.runtime.getURL('options.html'))return;
     return requestUpdate(m.requestUpdate,m.account,m.failedJobs);
@@ -303,3 +318,52 @@ browser.alarms.onAlarm.addListener(a=>{if(a.name==='sync')schedule()});
 browser.alarms.create('sync',{periodInMinutes:1});
 browser.runtime.onInstalled.addListener(d=>{if(d.reason==='install')browser.runtime.openOptionsPage()});
 schedule();
+
+// Approval is local to this pairing and binds the exact server, sender, destination
+// and signature settings. No parent message can grant approval on the child.
+async function syncSettings(bundle,message){
+  const {accountLinks={},accountPreview}=await store.get(['accountLinks','accountPreview']);
+  if(!bundle){
+    if(accountPreview)await store.set({accountPreview:null});
+    return {ok:true,text:''};
+  }
+  const {items,removed,failed}=bundle;
+  if(!Array.isArray(items)||!Array.isArray(removed)||items.length>128)throw Error('配信内容を確認してください。');
+  const previousLinks=JSON.stringify(accountLinks);
+  const pending=[],deletions=[],errors=[];
+  let synced=0;
+  for(const item of items){
+    if(!/^server\d+$/.test(item.key))throw Error('アカウント識別子が不正です。');
+    const link=accountLinks[item.key];
+    const {minutes,check,startup,label,...sensitive}=item;
+    const hash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',enc(JSON.stringify(sensitive)))));
+    const summary={key:item.key,hash,email:item.email,imap:item.imap,smtp:item.smtp,
+      reply:item.sender?.reply,signature:item.sender?.signature?.text,folders:item.folders,name:item.sender?.name};
+    if(link?.hash!==hash&&!message.approveSettings?.some(p=>p.key===item.key&&p.hash===hash)){
+      pending.push(summary);continue;
+    }
+    try{
+      const digest=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',enc(JSON.stringify(item)))));
+      if(link?.digest===digest){synced++;continue}
+      const info=JSON.parse(await pub.applyAccount(JSON.stringify({item,known:link})));
+      accountLinks[item.key]={...info,hash,digest};
+      synced++;
+    }catch(e){errors.push(item.email+' '+e.message)}
+  }
+  for(const key of removed){
+    const link=accountLinks[key];
+    if(!link?.created||items.some(d=>d.key===key))continue;
+    if(message.removeSettings?.key===key&&message.removeSettings?.hash===link.hash){
+      try{
+        await pub.applyAccount(JSON.stringify({remove:true,known:link}));
+        delete accountLinks[key];
+      }catch(e){errors.push(e.message);deletions.push({key,email:link.email,hash:link.hash})}
+    }else deletions.push({key,email:link.email,hash:link.hash});
+  }
+  const preview=pending.length||deletions.length?{pending,deletions}:null;
+  if(JSON.stringify(accountPreview)!==JSON.stringify(preview)||previousLinks!==JSON.stringify(accountLinks))
+    await store.set({accountLinks,accountPreview:preview});
+  return {ok:!pending.length&&!errors.length&&!failed,text:'設定同期 '+synced+' 件'+
+    (pending.length?'　承認待ち '+pending.length+' 件':'')+(failed?'　親機側で保留 '+failed+' 件':'')+
+    (errors.length?'　設定保留 '+errors.join(' / '):'')};
+}

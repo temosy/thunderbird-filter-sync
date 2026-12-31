@@ -108,3 +108,41 @@ assert.match(await message(retryMessage,options),/対象 0 台/);
 assert.match(await message({requestUpdate:'5',account:'A'},options),/更新を予約/);
 assert.match(await message({requestUpdate:['6','7'],account:'A'},options),/更新予約 2 台/);
 console.log('failed-only retry tests passed');
+
+// An approval must refer to the exact endpoint offered by this parent.
+// A changed endpoint, a stale click, or a missing row must not mutate accounts.
+const accountData={}, applied=[];
+const accountContext=vm.createContext({crypto,TextEncoder,Date,browser:{
+  storage:{local:{get:async()=>structuredClone(accountData),set:async v=>Object.assign(accountData,structuredClone(v))}},
+  publisher:{applyAccount:async json=>{
+    const {item,remove}=JSON.parse(json);
+    applied.push(remove?'remove':item.key);
+    return JSON.stringify({created:true,email:item?.email});
+  }}
+}});
+vm.runInContext(src.slice(0,src.indexOf('async function identity'))+'\n'+src.slice(src.indexOf('async function syncSettings')),accountContext);
+const sync=accountContext.syncSettings;
+const item={key:'server1',imap:{host:'example.invalid'},minutes:15,email:'test@example.invalid'};
+const bundle={items:[item],removed:[],failed:0};
+assert.equal((await sync(bundle,{})).ok,false);
+const approveSettings=accountData.accountPreview.pending;
+item.imap.host='changed.invalid';
+assert.equal((await sync(bundle,{approveSettings})).ok,false);
+assert.equal(applied.length,0);
+item.imap.host='example.invalid';
+assert.equal((await sync(bundle,{approveSettings})).ok,true);
+await sync(bundle,{});
+assert.deepEqual(applied,['server1']);
+item.minutes=30;
+await sync(bundle,{});
+assert.deepEqual(applied,['server1','server1']);
+await sync(undefined,{});
+await sync({items:[],removed:[]},{});
+assert.equal(applied.length,2);
+const gone={items:[],removed:['server1']};
+await sync(gone,{});
+assert.equal(applied.length,2);
+await sync(gone,{removeSettings:accountData.accountPreview.deletions[0]});
+assert.equal(applied.at(-1),'remove');
+assert.deepEqual(accountData.accountLinks,{});
+console.log('account approval and removal tests passed');

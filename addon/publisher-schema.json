@@ -3,6 +3,12 @@
     "namespace": "publisher",
     "functions": [
       {
+        "name": "applyAccount",
+        "type": "function",
+        "async": true,
+        "parameters": [{"name":"data","type":"string"}]
+      },
+      {
         "name": "accounts",
         "type": "function",
         "async": true,
