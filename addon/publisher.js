@@ -41,6 +41,7 @@ async function responder(code,server,host,record){
   const auth=await subtle.importKey('raw',await derive('request'),hmac,false,['verify']);
   const key=await subtle.importKey('raw',await derive('response'),'AES-GCM',false,['encrypt']);
   const reportKey=await subtle.importKey('raw',await derive('report'),'AES-GCM',false,['decrypt']);
+  const commandKey=await subtle.importKey('raw',await derive('update-check'),'AES-GCM',false,['encrypt']);
   const pending=new Map();
   async function report(headers){
     const ticket=headers.get('x-tb-ticket')||'',sealed=headers.get('x-tb-result')||'';
@@ -58,9 +59,17 @@ async function responder(code,server,host,record){
        typeof data.name!=='string'||!data.name.trim()||data.name.length>40||
        /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(data.name)||
        typeof data.ok!=='boolean'||!pending.delete(ticket))return null;
-    await record({id:data.id,name:data.name.trim(),version:data.version,ok:data.ok,
-      seen:Date.now(),account:server.key});
-    return '';
+    const result=data.update;
+    const update=result&&typeof result.token==='string'&&/^[0-9a-f]{32}$/.test(result.token)&&
+      ['checking','current','disabled','failed','pending','denied'].includes(result.state)
+      ?{token:result.token,state:result.state}:null;
+    const token=await record({id:data.id,name:data.name.trim(),version:data.version,ok:data.ok,
+      seen:Date.now(),account:server.key,capable:data.checkUpdates===true,update});
+    if(!token||data.checkUpdates!==true)return '';
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const sealedCommand=await subtle.encrypt({name:'AES-GCM',iv,additionalData:enc(ticket+data.id)},
+      commandKey,enc(token));
+    return binary(iv)+binary(new Uint8Array(sealedCommand));
   }
   return async function respond(header){
     const [request,...lines]=header.split('\r\n');
@@ -148,6 +157,51 @@ class Listener {
     }catch{done()}
   }
 }
+// Trigger the normal update path for this extension only. The LAN never supplies a URL.
+async function checkOwnUpdate(){
+  const {AddonManager:am}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+  const addon=await am.getAddonByID('tbfilter-lan@local.invalid');
+  if(!addon?.isActive||!am.updateEnabled||!am.shouldAutoUpdate(addon))return 'disabled';
+  const base='https://raw.githubusercontent.com/temosy/thunderbird-filter-sync-updates/main/';
+  return new Promise(resolve=>{
+    let available=false,done=false;
+    const timer=Cc['@mozilla.org/timer;1'].createInstance(Ci.nsITimer);
+    function finish(state){
+      if(done)return;
+      done=true;
+      timer.cancel();
+      resolve(state);
+    }
+    timer.initWithCallback(()=>finish(available?'pending':'failed'),45000,Ci.nsITimer.TYPE_ONE_SHOT);
+    try{
+      addon.findUpdates({
+        onUpdateAvailable(current,install){
+          if(done)return;
+          available=true;
+          try{
+            if(current.id!==addon.id||!/^\d+\.\d+\.\d+$/.test(install.version)||
+               Services.vc.compare(install.version,current.version)<=0||
+               install.sourceURI.spec!==base+'v'+install.version+'/TBFilterSync.xpi')return finish('failed');
+            if(!am.updateEnabled||!am.shouldAutoUpdate(current))return finish('disabled');
+            // Preserve Thunderbird's own permission prompts and enterprise restrictions.
+            if(typeof am.updatePromptHandler!=='function')return finish('failed');
+            install.promptHandler=info=>am.updatePromptHandler(info);
+            install.addListener({
+              onDownloadFailed:()=>finish('failed'),onInstallFailed:()=>finish('failed'),
+              onInstallCancelled:()=>finish('denied'),onDownloadCancelled:()=>finish('denied'),
+              onInstallEnded:()=>finish('pending'),onInstallPostponed:()=>finish('pending')
+            });
+            Promise.resolve(install.install()).then(()=>finish('pending'),()=>finish('failed'));
+          }catch{finish('failed')}
+        },
+        onUpdateFinished(current,error){
+          if(!available)finish(error===am.UPDATE_STATUS_NO_ERROR?'current':'failed');
+        }
+      },am.UPDATE_WHEN_PERIODIC_UPDATE);
+    }catch{finish('failed')}
+  });
+}
+
 this.publisher=class extends ExtensionCommon.ExtensionAPI{
   onShutdown(){this.listener?.close();this.listener=null}
   getAPI(context){
@@ -159,6 +213,7 @@ this.publisher=class extends ExtensionCommon.ExtensionAPI{
           return ()=>{if(this.reportEvent===fire)this.reportEvent=null};
         }
       }).api(),
+      checkOwnUpdate,
       previousActive:async()=>{
         const {AddonManager}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
         const previous=await AddonManager.getAddonByID('tbfilter-publisher@local.invalid');
@@ -176,7 +231,7 @@ this.publisher=class extends ExtensionCommon.ExtensionAPI{
           if(!this.listener?.socket||this.config!==config){
             const respond=await responder(code,server,host,async data=>{
               if(!this.reportEvent||!this.listener?.socket||this.config!==config)throw Error('inactive');
-              await this.reportEvent.async(JSON.stringify(data));
+              return this.reportEvent.async(JSON.stringify(data));
             });
             this.onShutdown();
             this.listener=new Listener(host,respond);

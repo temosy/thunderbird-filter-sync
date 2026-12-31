@@ -63,6 +63,35 @@ function displayDevices(devices,account){
     state.className=d.ok&&!stale?'good':'issue';
     if(stale)detail(state,'報告なし');
     date(tr,d.seen);
+    const action=cell(tr,'');
+    if(!d.capable){
+      detail(action,'子機を v2.4.0 以上に更新してください');
+      continue;
+    }
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='更新を指示';
+    button.setAttribute('aria-label',d.name+' に更新を指示');
+    button.onclick=async()=>{
+      if(!confirm(d.name+'（ID '+d.id.slice(0,6)+'）で「振り分け同期」を更新しますか？ 次の通信時に正式版を確認し、新版があればインストールします。'))return;
+      button.disabled=true;
+      try{
+        const result=await browser.runtime.sendMessage({requestUpdate:d.id,account});
+        el('requestStatus').textContent=d.name+'　'+(result||'指示を保存できませんでした。');
+      }catch{el('requestStatus').textContent='指示に失敗しました。設定を開き直してください。'}
+      finally{await refresh()}
+    };
+    action.append(button);
+    if(!d.job)continue;
+    const age=Date.now()-d.job.created;
+    const waiting=['queued','sent','checking'].includes(d.job.state);
+    const expired=waiting&&age>=86400000;
+    button.disabled=age<60000||(waiting&&!expired&&age<300000);
+    const labels={queued:'次回通信待ち',sent:'送信済み・結果待ち',checking:'確認中',current:'更新なし',
+      updated:'更新完了 v'+d.version,expired:'期限切れ',pending:'反映待ち・子機を確認',
+      disabled:'子機の自動更新が無効',failed:'確認または更新に失敗',denied:'子機でキャンセル'};
+    detail(action,labels[expired?'expired':d.job.state]);
+    detail(action,'指示 '+new Date(d.job.created).toLocaleString('ja-JP'));
   }
 }
 function render(){

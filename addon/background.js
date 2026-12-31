@@ -42,15 +42,52 @@ async function acknowledge(settings,ticket,ok){
   const raw=Uint8Array.from(settings.code.match(/../g),x=>parseInt(x,16));
   const key=await crypto.subtle.importKey('raw',await sign(raw,'tb-sync-1/report'),'AES-GCM',false,['encrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const body=enc(JSON.stringify({id,name,version,ok}));
+  const {lastUpdate}=await store.get('lastUpdate');
+  const update=lastUpdate?{token:lastUpdate.token,state:lastUpdate.state}:null;
+  const body=enc(JSON.stringify({id,name,version,ok,checkUpdates:true,update}));
   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc(ticket)},key,body);
   const r=await fetch('http://'+settings.host+':49638/v1/result',{
     headers:{'X-TB-Ticket':ticket,'X-TB-Result':hex(iv)+hex(cipher)},
     cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000)});
   if(!r.ok)throw Error('report rejected');
+  const packet=new Uint8Array(await r.arrayBuffer());
+  if(!packet.length)return;
+  if(packet.length!==60)throw Error('bad command');
+  const commandKey=await crypto.subtle.importKey('raw',await sign(raw,'tb-sync-1/update-check'),'AES-GCM',false,['decrypt']);
+  const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:packet.slice(0,12),additionalData:enc(ticket+id)},
+    commandKey,packet.slice(12));
+  const token=new TextDecoder().decode(decoded);
+  if(!/^[0-9a-f]{32}$/.test(token)||token===lastUpdate?.token)return;
+  if(lastUpdate&&Date.now()-lastUpdate.started<55000)return;
+  // Persist before invoking Thunderbird because a live upgrade unloads this background page.
+  const task={token,state:'checking',started:Date.now()};
+  await store.set({lastUpdate:task});
+  try{task.state=await pub.checkOwnUpdate()}catch{task.state='failed'}
+  await store.set({lastUpdate:task});
+  // Send the outcome on the next normal sync, including after a restart.
 }
 // Multiple clients can report simultaneously. Serialize read-modify-write operations.
 let reports=Promise.resolve();
+const requestTTL=24*60*60*1000;
+function newer(v,base){
+  const a=v.split('.').map(Number),b=base.split('.').map(Number);
+  for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];
+  return false;
+}
+function requestUpdate(id,account){
+  reports=reports.catch(()=>{}).then(async()=>{
+    const {devices=[],settings}=await store.get(['devices','settings']);
+    const row=devices.find(d=>d.id===id&&d.account===account);
+    if(settings?.role!=='parent'||settings.account!==account||!row?.capable)
+      return 'この子機は更新指示に対応していません。';
+    const now=Date.now(),prev=row.job;
+    if(prev&&now-prev.created<60000)return '再確認は1分後に行ってください。';
+    row.job={token:newCode(),created:now,from:row.version,state:'queued'};
+    await store.set({devices});
+    return '更新を予約しました。次の通信時に子機が確認します。';
+  });
+  return reports;
+}
 pub.onReport.addListener(json=>{
   const row=JSON.parse(json);
   reports=reports.catch(()=>{}).then(async()=>{
@@ -59,8 +96,20 @@ pub.onReport.addListener(json=>{
     const previous=devices.find(d=>d.id===row.id&&d.account===row.account);
     if(previous&&previous.seen>row.seen)return;
     row.success=row.ok?row.seen:previous?.success||null;
+    const job=previous?.job;
+    if(job){
+      row.job=job;
+      if(newer(row.version,job.from))job.state='updated';
+      else if(job.state!=='updated'&&row.update?.token===job.token)job.state=row.update.state;
+      else if(['queued','sent'].includes(job.state)&&row.seen-job.created>=requestTTL)job.state='expired';
+    }
+    const deliver=row.capable&&job&&['queued','sent'].includes(job.state)&&Date.now()-job.created<requestTTL;
+    if(deliver)job.state='sent';
+    delete row.update;
     const rest=devices.filter(d=>d.id!==row.id||d.account!==row.account);
     await store.set({devices:[row,...rest].slice(0,256)});
+    if(deliver)return job.token;
+    return '';
   });
   return reports;
 });
@@ -146,7 +195,13 @@ function schedule(message){
   }).catch(e=>'保存エラー　'+e.message);
   return queue;
 }
-browser.runtime.onMessage.addListener(m=>m.identity?identity():schedule(m));
+browser.runtime.onMessage.addListener((m,sender)=>{
+  if(m.requestUpdate){
+    if(sender.url!==browser.runtime.getURL('options.html'))return;
+    return requestUpdate(m.requestUpdate,m.account);
+  }
+  return m.identity?identity():schedule(m);
+});
 browser.alarms.onAlarm.addListener(a=>{if(a.name==='sync')schedule()});
 browser.alarms.create('sync',{periodInMinutes:1});
 browser.runtime.onInstalled.addListener(d=>{if(d.reason==='install')browser.runtime.openOptionsPage()});

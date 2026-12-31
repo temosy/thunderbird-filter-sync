@@ -30,6 +30,12 @@
         "type": "function",
         "parameters": [],
         "async": true
+      },
+      {
+        "name": "checkOwnUpdate",
+        "type": "function",
+        "parameters": [],
+        "async": true
       }
     ],
     "events": [
