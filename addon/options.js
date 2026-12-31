@@ -23,11 +23,57 @@ el('renew').onclick=()=>{
 el('undo').onclick=()=>{el('code').value=savedCode;render()};
 el('code').oninput=codeState;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)conceal()});
+const version=browser.runtime.getManifest().version;
+el('version').textContent='v'+version;
+function displayDevices(devices,account){
+  const rows=devices.filter(d=>d.account===account).sort((a,b)=>a.name.localeCompare(b.name,'ja')||a.id.localeCompare(b.id));
+  el('count').textContent=rows.length+' 台';
+  el('empty').hidden=rows.length>0;
+  el('grid').hidden=el('legend').hidden=!rows.length;
+  const body=el('rows');
+  body.replaceChildren();
+  function cell(tr,text){
+    const td=tr.insertCell();
+    td.textContent=text;
+    return td;
+  }
+  function detail(td,text){
+    const span=document.createElement('span');
+    span.textContent=text;
+    td.append(span);
+  }
+  function date(tr,stamp){
+    const td=cell(tr,stamp?'':'未成功');
+    if(!stamp)return;
+    const time=document.createElement('time'),d=new Date(stamp);
+    time.dateTime=d.toISOString();
+    time.textContent=d.toLocaleDateString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit'});
+    detail(time,d.toLocaleTimeString('ja-JP',{hour12:false}));
+    td.append(time);
+  }
+  for(const d of rows){
+    const tr=body.insertRow();
+    const name=cell(tr,d.name);
+    if(!d.name.endsWith(d.id.slice(0,6)))detail(name,'ID '+d.id.slice(0,6));
+    const v=cell(tr,'v'+d.version);
+    if(d.version!==version)detail(v,'親機と異なる');
+    date(tr,d.success);
+    const stale=Date.now()-d.seen>=180000;
+    const state=cell(tr,d.ok?'成功':'失敗');
+    state.className=d.ok&&!stale?'good':'issue';
+    if(stale)detail(state,'報告なし');
+    date(tr,d.seen);
+  }
+}
 function render(){
   conceal();codeState();
   const parent=role()==='parent';
   el('fields').hidden=role()==='off';
   el('source').hidden=!parent;
+  el('device').hidden=role()!=='child';
+  el('devices').hidden=active!=='parent'||!parent;
+  if(role()==='child'&&!el('deviceName').value)
+    browser.runtime.sendMessage({identity:true}).then(d=>{el('deviceName').placeholder=d.name});
   el('now').hidden=active!=='child'||role()!=='child';
   el('code').placeholder=parent?'初回は空欄で自動生成':'親機の32文字のコード';
   el('hint').textContent=parent?'親機は LAN 内に1台だけ設定してください。保存後に「表示」でコードを確認できます。':'親機と同じコードを入力してください。受信済みのルールは停止中も動作します。';
@@ -35,11 +81,14 @@ function render(){
   el('note').textContent=role()===active?'':'保存すると現在の役割を停止して切り替えます。';
 }
 async function refresh(fill=false){
-  const {settings,status,checked}=await browser.storage.local.get(['settings','status','checked']);
+  const {settings,status,checked,devices=[],deviceName=''}=await browser.storage.local.get(['settings','status','checked','devices','deviceName']);
   active=settings?.role||'off';
   el('active').textContent='現在の設定　'+roles[active]+(checked?'　'+new Date(checked).toLocaleString('ja-JP'):'');
   el('status').textContent=status||'役割を選んでください。';
+  if(active==='parent')displayDevices(devices,settings.account);
+  el('devices').hidden=active!=='parent'||role()!=='parent';
   if(!fill)return;
+  el('deviceName').value=deviceName;
   const cfg=settings;
   savedCode=cfg?.code||'';
   el('code').value=savedCode;
@@ -63,7 +112,7 @@ async function send(save){
         !host.split('.').every(n=>/^(0|[1-9]\d{0,2})$/.test(n)&&+n<256))throw Error('親機の LAN アドレスを確認してください。');
       if(!await browser.permissions.request({origins:['http://'+host+'/*']}))throw Error('接続先が許可されませんでした。');
     }
-    const msg=await browser.runtime.sendMessage(save?{save,role:role(),host,account:el('account').value,code:el('code').value.trim()}:{});
+    const msg=await browser.runtime.sendMessage(save?{save,role:role(),host,account:el('account').value,deviceName:el('deviceName').value.trim(),code:el('code').value.trim()}:{});
     if(save&&!msg.startsWith('要確認'))await refresh(true);
     else await refresh();
     el('status').textContent=msg;
@@ -82,7 +131,10 @@ el('show').onclick=()=>{
     hideTimer=setTimeout(conceal,30000);
   }
 };
-browser.storage.onChanged.addListener(()=>refresh());
+browser.storage.onChanged.addListener(changes=>{
+  if(changes.devices||changes.status||changes.checked||changes.settings)refresh();
+});
+setInterval(()=>{if(!document.hidden&&active==='parent')refresh()},15000);
 (async()=>{
   for(const s of await browser.publisher.accounts())el('account').add(new Option(s.name,s.key));
   await refresh(true);

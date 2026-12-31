@@ -31,6 +31,18 @@
         "parameters": [],
         "async": true
       }
+    ],
+    "events": [
+      {
+        "name": "onReport",
+        "type": "function",
+        "parameters": [
+          {
+            "name": "report",
+            "type": "string"
+          }
+        ]
+      }
     ]
   }
 ]

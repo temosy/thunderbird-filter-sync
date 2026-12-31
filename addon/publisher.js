@@ -31,7 +31,7 @@ function binary(bytes){
   for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return result;
 }
-async function responder(code,server,host){
+async function responder(code,server,host,record){
   const win=Services.appShell.hiddenDOMWindow;
   const crypto=win.crypto,subtle=crypto.subtle,enc=s=>new win.TextEncoder().encode(s);
   const bytes=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
@@ -40,6 +40,28 @@ async function responder(code,server,host){
   const derive=label=>subtle.sign('HMAC',root,enc('tb-sync-1/'+label));
   const auth=await subtle.importKey('raw',await derive('request'),hmac,false,['verify']);
   const key=await subtle.importKey('raw',await derive('response'),'AES-GCM',false,['encrypt']);
+  const reportKey=await subtle.importKey('raw',await derive('report'),'AES-GCM',false,['decrypt']);
+  const pending=new Map();
+  async function report(headers){
+    const ticket=headers.get('x-tb-ticket')||'',sealed=headers.get('x-tb-result')||'';
+    const expires=pending.get(ticket);
+    if(!expires||expires<Date.now()||!/^[0-9a-f]{58,2048}$/.test(sealed)||sealed.length%2)return null;
+    const packet=bytes(sealed);
+    let data;
+    try{
+      const decoded=await subtle.decrypt({name:'AES-GCM',iv:packet.slice(0,12),additionalData:enc(ticket)},
+        reportKey,packet.slice(12));
+      data=JSON.parse(new win.TextDecoder().decode(decoded));
+    }catch{return null}
+    if(!data||typeof data.id!=='string'||!/^[a-f0-9]{32}$/.test(data.id)||
+       typeof data.version!=='string'||!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(data.version)||
+       typeof data.name!=='string'||!data.name.trim()||data.name.length>40||
+       /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(data.name)||
+       typeof data.ok!=='boolean'||!pending.delete(ticket))return null;
+    await record({id:data.id,name:data.name.trim(),version:data.version,ok:data.ok,
+      seen:Date.now(),account:server.key});
+    return '';
+  }
   return async function respond(header){
     const [request,...lines]=header.split('\r\n');
     const headers=new Map();
@@ -48,11 +70,24 @@ async function responder(code,server,host){
       if(index<1||headers.has(name))return null;
       headers.set(name,line.slice(index+1).trim());
     }
+    if(headers.get('host')!==host+':'+port)return null;
+    if(request==='GET /v1/result HTTP/1.1')return report(headers);
     const nonce=headers.get('x-tb-challenge')||'',proof=headers.get('x-tb-auth')||'';
-    if(request!=='GET /v1 HTTP/1.1'||headers.get('host')!==host+':'+port||
+    if(request!=='GET /v1 HTTP/1.1'||
        !/^[a-f0-9]{48}$/.test(nonce)||!/^[a-f0-9]{64}$/.test(proof)||
        !(await subtle.verify('HMAC',auth,bytes(proof),enc(nonce))))return null;
-    const data=enc(JSON.stringify(await rules(server)));
+    const blocks=await rules(server);
+    let payload=blocks;
+    // Only new clients opt in. Bind every acknowledgement to one server-issued ticket.
+    if(headers.get('x-tb-report')==='1'){
+      const now=Date.now();
+      for(const [id,expires] of pending)if(expires<now)pending.delete(id);
+      if(pending.size>=512)pending.delete(pending.keys().next().value);
+      const ticket=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('');
+      pending.set(ticket,now+60000);
+      payload={blocks,ticket};
+    }
+    const data=enc(JSON.stringify(payload));
     if(data.length>4194304-28)throw Error('size');
     const iv=crypto.getRandomValues(new Uint8Array(12));
     const ciphertext=await subtle.encrypt({name:'AES-GCM',iv,additionalData:enc(nonce)},key,data);
@@ -115,8 +150,15 @@ class Listener {
 }
 this.publisher=class extends ExtensionCommon.ExtensionAPI{
   onShutdown(){this.listener?.close();this.listener=null}
-  getAPI(){
+  getAPI(context){
     return {publisher:{
+      onReport:new ExtensionCommon.EventManager({
+        context,name:'publisher.onReport',
+        register:fire=>{
+          this.reportEvent=fire;
+          return ()=>{if(this.reportEvent===fire)this.reportEvent=null};
+        }
+      }).api(),
       previousActive:async()=>{
         const {AddonManager}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
         const previous=await AddonManager.getAddonByID('tbfilter-publisher@local.invalid');
@@ -132,7 +174,10 @@ this.publisher=class extends ExtensionCommon.ExtensionAPI{
           if(!server)throw Error('IMAP アカウントを選び直してください。');
           const count=(await rules(server)).length;
           if(!this.listener?.socket||this.config!==config){
-            const respond=await responder(code,server,host);
+            const respond=await responder(code,server,host,async data=>{
+              if(!this.reportEvent||!this.listener?.socket||this.config!==config)throw Error('inactive');
+              await this.reportEvent.async(JSON.stringify(data));
+            });
             this.onShutdown();
             this.listener=new Listener(host,respond);
             this.config=config;
